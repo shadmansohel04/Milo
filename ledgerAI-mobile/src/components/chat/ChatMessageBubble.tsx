@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography } from '@/constants/theme';
+import MarkdownText from './MarkdownText';
 import type { ChatMessage, ChatAction } from './types';
 
 interface ChatMessageBubbleProps {
@@ -18,6 +19,36 @@ function formatTime(isoString: string): string {
   } catch {
     return '';
   }
+}
+
+function ThinkingLabel() {
+  const opacity = useMemo(() => new Animated.Value(0.4), []);
+
+  useEffect(() => {
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 1,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.4,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [opacity]);
+
+  return (
+    <Animated.View style={[styles.thinkingRow, { opacity }]}>
+      <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
+      <Text style={styles.thinkingText}>Thinking…</Text>
+    </Animated.View>
+  );
 }
 
 export default function ChatMessageBubble({
@@ -36,6 +67,8 @@ export default function ChatMessageBubble({
       onSelectAction(action);
     }
   };
+
+  const isThinking = !isUser && message.isThinking && !message.text;
 
   if (isUser) {
     return (
@@ -70,8 +103,12 @@ export default function ChatMessageBubble({
       </View>
       <View style={styles.assistantContent}>
         <View style={styles.assistantBubble}>
-          <Text style={styles.assistantText}>{message.text}</Text>
-          <Text style={styles.assistantTime}>{timeString}</Text>
+          {isThinking ? (
+            <ThinkingLabel />
+          ) : (
+            <MarkdownText content={message.text} />
+          )}
+          {!isThinking && <Text style={styles.assistantTime}>{timeString}</Text>}
         </View>
 
         {/* Action pills (if any) */}
@@ -218,5 +255,16 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     fontSize: 11,
     fontWeight: '500',
+  },
+  thinkingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  thinkingText: {
+    ...typography.bodyMd,
+    color: colors.primary,
+    fontStyle: 'italic',
   },
 });

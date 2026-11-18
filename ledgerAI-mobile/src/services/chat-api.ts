@@ -1,217 +1,333 @@
-import { z } from 'zod';
 import { getAccessToken } from '@/context/auth';
-import { getNetWorth } from './plaid-api';
-import { getExpenses } from './expenses-api';
-import { getBudgetsSummary } from './budgets-api';
 import type { ChatApiResponse } from '@/components/chat/types';
 
-const ChatResponseSchema = z.object({
-  response: z.string(),
-  actions: z
-    .array(
-      z.object({
-        label: z.string(),
-        action: z.enum(['navigate', 'send']),
-        target: z.string(),
-      }),
-    )
-    .optional(),
-});
+const REQUEST_TIMEOUT_MS = 60_000;
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
-const REQUEST_TIMEOUT_MS = 25_000;
+export function getApiBaseUrl(): string {
+  return (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '');
+}
 
-interface HistoryItem {
+export interface HistoryItem {
   role: 'user' | 'assistant';
   content: string;
 }
 
-/**
- * Format currency nicely.
- */
-function formatMoney(amount: number): string {
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export interface ChatStreamCallbacks {
+  onThinking?: () => void;
+  onDelta?: (delta: string) => void;
+  onDone?: (result: ChatApiResponse) => void;
+  onError?: (error: Error) => void;
+}
+
+export interface ParsedEvent {
+  event: string;
+  data: string;
 }
 
 /**
- * Intelligent local fallback when the remote chat service is offline or unconfigured.
- * Queries live local financial endpoints so the user still gets accurate, real numbers!
+ * Creates a stateful Server-Sent Events (SSE) stream parser.
+ * Handles split chunks, multiline events, and dispatches completed events to onEvent.
  */
-async function generateLocalFallbackResponse(message: string): Promise<ChatApiResponse> {
-  const lower = message.toLowerCase();
+export function createSseParser(onEvent: (ev: ParsedEvent) => void) {
+  let buffer = '';
+  let currentEvent = 'message';
+  let currentData = '';
 
-  // Net worth query
-  if (lower.includes('net worth') || lower.includes('balance') || lower.includes('how much money do i have')) {
-    try {
-      const nw = await getNetWorth();
-      const formatted = formatMoney(nw.net_worth);
-      return {
-        response: `Your total net worth right now is ${formatted} across all linked accounts. Checking accounts are available for everyday expenses, while savings give you a safety buffer.`,
-        actions: [
-          { label: 'View Spending', action: 'navigate', target: '/(app)/(home)' },
-          { label: 'View Budgets', action: 'navigate', target: '/(app)/budgets' },
-        ],
-      };
-    } catch {
-      return {
-        response: "I couldn't reach your bank accounts at the moment. Try linking your bank or checking back in a moment.",
-      };
+  const processLine = (line: string) => {
+    if (line.startsWith(':')) {
+      return;
     }
-  }
-
-  // Budget query
-  if (lower.includes('budget') || lower.includes('limit') || lower.includes('allowance')) {
-    try {
-      const summary = await getBudgetsSummary();
-      const totalBudget = summary.total_budget;
-      const totalSpent = summary.total_spent;
-      const remaining = totalBudget - totalSpent;
-
-      if (summary.groups.length === 0) {
-        return {
-          response: "You haven't set up any monthly budgets yet! Setting target limits for categories like Dining Out, Groceries, or Shopping helps you stay in control of your cash flow.",
-          actions: [{ label: 'Set Up Budgets', action: 'navigate', target: '/(app)/budgets' }],
-        };
+    if (line.startsWith('event:')) {
+      currentEvent = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      const dataStr = line.slice(5).trim();
+      currentData = currentData ? `${currentData}\n${dataStr}` : dataStr;
+    } else if (line === '') {
+      if (currentData) {
+        onEvent({ event: currentEvent, data: currentData });
+        currentEvent = 'message';
+        currentData = '';
       }
-
-      let responseText = `You have budgeted ${formatMoney(totalBudget)} this month and spent ${formatMoney(totalSpent)}, leaving you with ${formatMoney(remaining > 0 ? remaining : 0)} remaining overall.`;
-
-      // Find top categories
-      const activeGroups = summary.groups.filter((g) => g.spent > 0).slice(0, 3);
-      if (activeGroups.length > 0) {
-        responseText += '\n\nTop categories this month:';
-        for (const g of activeGroups) {
-          responseText += `\n• ${g.name}: spent ${formatMoney(g.spent)} of ${formatMoney(g.limit)}`;
-        }
-      }
-
-      return {
-        response: responseText,
-        actions: [{ label: 'Manage Budgets', action: 'navigate', target: '/(app)/budgets' }],
-      };
-    } catch {
-      return {
-        response: "I couldn't load your budgets right now. Head over to the Budgets tab to review or create monthly limits.",
-        actions: [{ label: 'Go to Budgets', action: 'navigate', target: '/(app)/budgets' }],
-      };
     }
-  }
+  };
 
-  // Spending / Expense query
-  if (lower.includes('spent') || lower.includes('spend') || lower.includes('expense') || lower.includes('transaction')) {
-    try {
-      const expenses = await getExpenses();
-      if (!expenses || expenses.length === 0) {
-        return {
-          response: "You have no recorded expenses for this period yet. You can log manual cash expenses or link your bank accounts through Plaid on the Home tab.",
-          actions: [{ label: 'Log Expense', action: 'navigate', target: '/(app)/add-expense' }],
-        };
-      }
-
-      const total = expenses.reduce((acc, curr) => acc + (curr.amount || 0), 0);
-      const recent = expenses.slice(0, 3);
-
-      let text = `You have spent ${formatMoney(total)} across ${expenses.length} recent transactions.`;
-      if (recent.length > 0) {
-        text += '\n\nMost recent activity:';
-        for (const item of recent) {
-          const name = item.merchant || item.description || 'Expense';
-          text += `\n• ${name}: ${formatMoney(item.amount)}`;
-        }
-      }
-
-      return {
-        response: text,
-        actions: [
-          { label: 'View All Activity', action: 'navigate', target: '/(app)/(home)' },
-          { label: 'Add Cash Expense', action: 'navigate', target: '/(app)/add-expense' },
-        ],
-      };
-    } catch {
-      return {
-        response: "I couldn't fetch your latest expenses right now. Check your internet connection or review them directly on the Home tab.",
-      };
-    }
-  }
-
-  // Greeting / Introduction
-  if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey') || lower.includes('who are you')) {
-    return {
-      response: "Hey there! I'm Marty, your financial advisor. I'm here to help you stay on top of your money without the stress. Ask me about your current net worth, how much you've spent this month, or how your category budgets are tracking.",
-      actions: [
-        { label: 'Check Net Worth', action: 'send', target: 'What is my current net worth?' },
-        { label: 'Check Spending', action: 'send', target: 'How much did I spend this month?' },
-        { label: 'Check Budgets', action: 'send', target: 'How are my budgets looking?' },
-      ],
-    };
-  }
-
-  // Savings / Advice query
-  if (lower.includes('save') || lower.includes('tip') || lower.includes('advice') || lower.includes('afford')) {
-    return {
-      response: "A solid rule of thumb is the 50/30/20 framework: 50% for needs, 30% for wants, and 20% for savings or paying down debt. Keeping your discretionary spending under monthly budget limits is the single most effective way to grow your savings buffer.",
-      actions: [
-        { label: 'Check Budgets', action: 'navigate', target: '/(app)/budgets' },
-        { label: 'View Spending', action: 'navigate', target: '/(app)/(home)' },
-      ],
-    };
-  }
-
-  // Default helpful response
   return {
-    response: "I'm keeping an eye on your finances. You can ask me how much you've spent this month, what your net worth is, or how your budget limits are doing.",
-    actions: [
-      { label: 'Total Spending', action: 'send', target: 'How much have I spent?' },
-      { label: 'Budget Status', action: 'send', target: 'How are my budgets looking?' },
-      { label: 'Net Worth', action: 'send', target: "What's my net worth?" },
-    ],
+    feed(chunk: string) {
+      buffer += chunk;
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        processLine(line);
+      }
+    },
+    flush() {
+      if (buffer.trim()) {
+        const lines = buffer.split(/\r?\n/);
+        buffer = '';
+        for (const line of lines) {
+          processLine(line);
+        }
+        if (currentData) {
+          onEvent({ event: currentEvent, data: currentData });
+          currentEvent = 'message';
+          currentData = '';
+        }
+      }
+    },
   };
 }
 
 /**
- * Send a message to Marty the AI Financial Advisor.
+ * Send a message to Marty the AI Financial Advisor via Server-Sent Events (SSE).
+ * Streams token deltas in real-time, with strict error propagation and no fallbacks.
  */
-export async function sendChatMessage(
+export async function streamChatMessage(
   message: string,
   history: HistoryItem[] = [],
+  callbacks?: ChatStreamCallbacks,
 ): Promise<ChatApiResponse> {
   const token = await getAccessToken();
+  const apiBaseUrl = getApiBaseUrl();
 
-  if (API_BASE_URL) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  if (!apiBaseUrl) {
+    const error = new Error('Chat service URL is not configured (EXPO_PUBLIC_API_URL missing)');
+    callbacks?.onError?.(error);
+    throw error;
+  }
 
+  return new Promise<ChatApiResponse>(async (resolve, reject) => {
+    let resolved = false;
+    let accumulatedText = '';
+    let finalActions: ChatApiResponse['actions'] = [];
+
+    const handleEvent = (ev: ParsedEvent) => {
+      try {
+        const payload = JSON.parse(ev.data);
+        if (ev.event === 'error' || payload.error) {
+          const errMsg = payload.error || 'Server returned an error';
+          const error = new Error(errMsg);
+          if (!resolved) {
+            resolved = true;
+            callbacks?.onError?.(error);
+            reject(error);
+          }
+          return;
+        }
+
+        if (ev.event === 'thinking' || payload.type === 'thinking') {
+          callbacks?.onThinking?.();
+        } else if (ev.event === 'delta' || payload.type === 'delta') {
+          const delta = payload.text ?? '';
+          accumulatedText += delta;
+          callbacks?.onDelta?.(delta);
+        } else if (ev.event === 'done' || payload.type === 'done') {
+          const responseText = payload.response ?? accumulatedText;
+          finalActions = payload.actions ?? [];
+          const result: ChatApiResponse = {
+            response: responseText,
+            actions: finalActions,
+          };
+          if (!resolved) {
+            resolved = true;
+            callbacks?.onDone?.(result);
+            resolve(result);
+          }
+        }
+      } catch {
+        if (ev.event === 'delta') {
+          accumulatedText += ev.data;
+          callbacks?.onDelta?.(ev.data);
+        }
+      }
+    };
+
+    const parser = createSseParser(handleEvent);
+
+    // In React Native native environments (iOS / Android), use XMLHttpRequest for streaming SSE
+    const isNativeMobile =
+      typeof navigator !== 'undefined' &&
+      (navigator as any).product === 'ReactNative' &&
+      typeof XMLHttpRequest !== 'undefined';
+
+    if (isNativeMobile) {
+      try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${apiBaseUrl}/chat`);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('Accept', 'text/event-stream');
+        if (token) {
+          xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        }
+        xhr.timeout = REQUEST_TIMEOUT_MS;
+
+        let seenIndex = 0;
+        const processChunk = () => {
+          const text = xhr.responseText || '';
+          if (text.length > seenIndex) {
+            const chunk = text.slice(seenIndex);
+            seenIndex = text.length;
+            parser.feed(chunk);
+          }
+        };
+
+        xhr.onreadystatechange = () => {
+          if (xhr.readyState === 3 || xhr.readyState === 4) {
+            processChunk();
+          }
+          if (xhr.readyState === 4) {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              parser.flush();
+              if (!resolved) {
+                resolved = true;
+                const finalResult: ChatApiResponse = {
+                  response: accumulatedText,
+                  actions: finalActions,
+                };
+                callbacks?.onDone?.(finalResult);
+                resolve(finalResult);
+              }
+            } else if (!resolved) {
+              let errorDetail = xhr.statusText || `HTTP ${xhr.status}`;
+              try {
+                const errJson = JSON.parse(xhr.responseText);
+                errorDetail = errJson.detail || errJson.error || errorDetail;
+              } catch {
+                if (xhr.responseText) errorDetail = xhr.responseText;
+              }
+              const error = new Error(`Chat error (${xhr.status}): ${errorDetail}`);
+              resolved = true;
+              callbacks?.onError?.(error);
+              reject(error);
+            }
+          }
+        };
+
+        xhr.onprogress = () => {
+          processChunk();
+        };
+
+        xhr.onerror = () => {
+          if (!resolved) {
+            resolved = true;
+            const error = new Error('Network request failed connecting to chat service');
+            callbacks?.onError?.(error);
+            reject(error);
+          }
+        };
+
+        xhr.ontimeout = () => {
+          if (!resolved) {
+            resolved = true;
+            const error = new Error('Chat service request timed out');
+            callbacks?.onError?.(error);
+            reject(error);
+          }
+        };
+
+        xhr.send(JSON.stringify({ message, history }));
+      } catch (err: any) {
+        if (!resolved) {
+          resolved = true;
+          const error = new Error(err?.message || 'Failed to dispatch chat request');
+          callbacks?.onError?.(error);
+          reject(error);
+        }
+      }
+      return;
+    }
+
+    // Web and Node/Test environments use fetch with ReadableStream
     try {
-      const response = await fetch(`${API_BASE_URL}/chat`, {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      const response = await fetch(`${apiBaseUrl}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({
-          message,
-          history,
-        }),
+        body: JSON.stringify({ message, history }),
         signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
 
-      if (response.ok) {
-        const json = await response.json();
-        const parsed = ChatResponseSchema.safeParse(json);
-        if (parsed.success) {
-          return parsed.data;
+      if (!response.ok) {
+        let errorDetail = `HTTP ${response.status} ${response.statusText}`;
+        try {
+          const errJson = await response.json();
+          errorDetail = errJson.detail || errJson.error || errorDetail;
+        } catch {
+          const errText = await response.text();
+          if (errText) errorDetail = errText;
         }
+        const error = new Error(`Chat error (${response.status}): ${errorDetail}`);
+        if (!resolved) {
+          resolved = true;
+          callbacks?.onError?.(error);
+          reject(error);
+        }
+        return;
       }
-    } catch {
-      // Backend /chat is either offline, returned non-200, or timed out.
-      // Fall through to live financial fallback.
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  }
 
-  // Fallback to intelligent local financial analysis
-  return generateLocalFallbackResponse(message);
+      if (response.body && typeof response.body.getReader === 'function') {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const textChunk = decoder.decode(value, { stream: true });
+          parser.feed(textChunk);
+        }
+
+        parser.flush();
+
+        if (!resolved) {
+          resolved = true;
+          const finalResult: ChatApiResponse = {
+            response: accumulatedText,
+            actions: finalActions,
+          };
+          callbacks?.onDone?.(finalResult);
+          resolve(finalResult);
+        }
+        return;
+      } else {
+        const responseText = await response.text();
+        parser.feed(responseText);
+        parser.flush();
+        if (!resolved) {
+          resolved = true;
+          const finalResult: ChatApiResponse = {
+            response: accumulatedText,
+            actions: finalActions,
+          };
+          callbacks?.onDone?.(finalResult);
+          resolve(finalResult);
+        }
+        return;
+      }
+    } catch (err: any) {
+      if (!resolved) {
+        resolved = true;
+        const error = new Error(err?.message || 'Network error connecting to chat service');
+        callbacks?.onError?.(error);
+        reject(error);
+      }
+    }
+  });
+}
+
+/**
+ * Convenience wrapper around streamChatMessage for non-streaming callers.
+ */
+export async function sendChatMessage(
+  message: string,
+  history: HistoryItem[] = [],
+): Promise<ChatApiResponse> {
+  return streamChatMessage(message, history);
 }

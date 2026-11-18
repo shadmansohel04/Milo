@@ -11,7 +11,6 @@ import ChatHeader from '@/components/chat/ChatHeader';
 import ChatWelcome from '@/components/chat/ChatWelcome';
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble';
 import ChatInputBar from '@/components/chat/ChatInputBar';
-import TypingIndicator from '@/components/chat/TypingIndicator';
 import { useChat } from '@/hooks/use-chat';
 import type { ChatMessage } from '@/components/chat/types';
 
@@ -65,7 +64,7 @@ export default function MartyChatScreen() {
                 onSelectAction={handleAction}
               />
             )}
-            ListFooterComponent={isGenerating ? <TypingIndicator /> : null}
+            ListFooterComponent={null}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => {

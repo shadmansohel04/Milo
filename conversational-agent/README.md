@@ -39,7 +39,7 @@ Create a `.env` file in `conversational-agent/` (refer to `.env.example`):
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
 REALTIME_MODEL=google:gemini-3.8-live
-TEXT_MODEL=google:gemini-3.8-flash
+TEXT_MODEL=google:gemini-4-hydrogen
 
 # Deepgram (for --nomodal mode)
 DEEPGRAM_API_KEY=your_deepgram_api_key_here

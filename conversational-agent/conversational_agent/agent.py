@@ -8,6 +8,7 @@ import pydantic_ai
 from dotenv import load_dotenv
 from pydantic import TypeAdapter
 from pydantic_ai import Agent, RunContext
+from pydantic_ai.models.fallback import FallbackModel
 
 from conversational_agent.models import (
   AccountRecord,
@@ -60,16 +61,20 @@ def financial_context(categories: list[CategoryRecord]) -> str:
   )
 
 
-text_model_name = os.getenv("TEXT_MODEL") or "google:gemini-3.8-flash"
+text_model_name = os.getenv("TEXT_MODEL") or "google:gemini-4-hydrogen"
+fallback_model_1 = os.getenv("FALLBACK_MODEL_1") or "google:gemini-3.8-flash"
+fallback_model_2 = os.getenv("FALLBACK_MODEL_2") or "google:gemini-3.6-flash"
 if not text_model_name:
   raise ValueError(
     "TEXT_MODEL is not set in your .env file. "
     "Please set TEXT_MODEL in conversational-agent/.env "
-    "(e.g. TEXT_MODEL=google:gemini-3.8-flash or TEXT_MODEL=openai:gpt-4o-mini)."
+    "(e.g. TEXT_MODEL=google:gemini-4-hydrogen or TEXT_MODEL=openai:gpt-4o-mini)."
   )
 
+text_model = FallbackModel(text_model_name, fallback_model_1, fallback_model_2)
+
 advisor_agent = Agent(
-  text_model_name,
+  text_model,
   deps_type=AgentDeps,
   system_prompt=(
     "Your name is Marty. You are a friendly, down-to-earth personal financial advisor. "

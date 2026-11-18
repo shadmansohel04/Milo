@@ -1,64 +1,226 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { sendChatMessage } from '../chat-api';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { streamChatMessage, sendChatMessage, createSseParser } from '../chat-api';
 
-// Mock auth context
 vi.mock('@/context/auth', () => ({
-  getAccessToken: vi.fn().mockResolvedValue('test-token'),
+  getAccessToken: vi.fn().mockResolvedValue('test-bearer-token'),
 }));
 
-// Mock plaid-api
-vi.mock('../plaid-api', () => ({
-  getNetWorth: vi.fn().mockResolvedValue({ net_worth: 12500.5 }),
-}));
+function createMockSseResponse(chunks: string[], status = 200, statusText = 'OK') {
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    status,
+    statusText,
+    headers: { 'Content-Type': 'text/event-stream' },
+  });
+}
 
-// Mock expenses-api
-vi.mock('../expenses-api', () => ({
-  getExpenses: vi.fn().mockResolvedValue([
-    { amount: 45.2, merchant: 'Trader Joe’s', spent_on: '2026-11-01' },
-    { amount: 12.5, merchant: 'Starbucks', spent_on: '2026-11-02' },
-  ]),
-}));
+describe('chat-api createSseParser', () => {
+  it('parses delta and done SSE events correctly', () => {
+    const events: Array<{ event: string; data: string }> = [];
+    const parser = createSseParser((ev) => events.push(ev));
 
-// Mock budgets-api
-vi.mock('../budgets-api', () => ({
-  getBudgetsSummary: vi.fn().mockResolvedValue({
-    total_budget: 1500,
-    total_spent: 600,
-    groups: [
-      { id: 1, name: 'Groceries', limit: 500, spent: 300, icon: 'shopping-cart' },
-      { id: 2, name: 'Dining Out', limit: 400, spent: 250, icon: 'restaurant' },
-    ],
-  }),
-}));
+    parser.feed('event: delta\ndata: {"text": "Hello"}\n\nevent: done\ndata: {"response": "Hello"}\n\n');
 
-describe('chat-api service', () => {
+    expect(events).toHaveLength(2);
+    expect(events[0]).toEqual({ event: 'delta', data: '{"text": "Hello"}' });
+    expect(events[1]).toEqual({ event: 'done', data: '{"response": "Hello"}' });
+  });
+
+  it('keeps incomplete trailing data across chunks and flushes', () => {
+    const events: Array<{ event: string; data: string }> = [];
+    const parser = createSseParser((ev) => events.push(ev));
+
+    parser.feed('event: delta\ndata: {"text": "Hel');
+    expect(events).toHaveLength(0);
+
+    parser.feed('lo"}\n\n');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual({ event: 'delta', data: '{"text": "Hello"}' });
+  });
+
+  it('flushes incomplete trailing event with data even without trailing empty line', () => {
+    const events: Array<{ event: string; data: string }> = [];
+    const parser = createSseParser((ev) => events.push(ev));
+
+    parser.feed('event: done\ndata: {"response": "All set"}');
+    expect(events).toHaveLength(0);
+
+    parser.flush();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toEqual({ event: 'done', data: '{"response": "All set"}' });
+  });
+
+  it('ignores SSE ping comments', () => {
+    const events: Array<{ event: string; data: string }> = [];
+    const parser = createSseParser((ev) => events.push(ev));
+
+    parser.feed(': ping - 12345\n\nevent: delta\ndata: {"text": "Hi"}\n\n');
+    expect(events).toHaveLength(1);
+    expect(events[0].event).toBe('delta');
+  });
+});
+
+describe('streamChatMessage & sendChatMessage SSE service', () => {
+  const originalEnv = process.env.EXPO_PUBLIC_API_URL;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.EXPO_PUBLIC_API_URL = 'http://test-api.ledgerai.local';
   });
 
-  it('answers net worth questions with live net worth data in fallback mode', async () => {
-    const res = await sendChatMessage('What is my current net worth?');
-    expect(res.response).toContain('$12,500.50');
-    expect(res.actions).toBeDefined();
-    expect(res.actions?.length).toBeGreaterThan(0);
+  afterEach(() => {
+    process.env.EXPO_PUBLIC_API_URL = originalEnv;
+    vi.restoreAllMocks();
   });
 
-  it('answers spending questions with live expense records in fallback mode', async () => {
-    const res = await sendChatMessage('How much did I spend this month?');
-    expect(res.response).toContain('$57.70');
-    expect(res.response).toContain('Trader Joe’s');
+  it('streams delta tokens in real-time and completes with actions', async () => {
+    const deltas: string[] = [];
+    const chunks = [
+      'event: delta\ndata: {"text": "Your net worth "}\n\n',
+      'event: delta\ndata: {"text": "is $12,500.50."}\n\n',
+      'event: done\ndata: {"response": "Your net worth is $12,500.50.", "actions": [{"label": "View Budgets", "action": "navigate", "target": "/(app)/budgets"}]}\n\n',
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(createMockSseResponse(chunks));
+
+    let doneResult: any = null;
+    const result = await streamChatMessage('What is my net worth?', [], {
+      onDelta: (d) => deltas.push(d),
+      onDone: (res) => {
+        doneResult = res;
+      },
+    });
+
+    expect(deltas).toEqual(['Your net worth ', 'is $12,500.50.']);
+    expect(result.response).toBe('Your net worth is $12,500.50.');
+    expect(result.actions).toHaveLength(1);
+    expect(result.actions?.[0].label).toBe('View Budgets');
+    expect(doneResult).toEqual(result);
   });
 
-  it('answers budget questions with live budget limits in fallback mode', async () => {
-    const res = await sendChatMessage('How are my budgets looking?');
-    expect(res.response).toContain('$1,500.00');
-    expect(res.response).toContain('Groceries');
-    expect(res.actions).toBeDefined();
+  it('throws descriptive error if EXPO_PUBLIC_API_URL is missing', async () => {
+    delete process.env.EXPO_PUBLIC_API_URL;
+
+    await expect(streamChatMessage('Hello')).rejects.toThrow(
+      'Chat service URL is not configured (EXPO_PUBLIC_API_URL missing)',
+    );
   });
 
-  it('provides a friendly greeting when greeted', async () => {
-    const res = await sendChatMessage('Hello!');
-    expect(res.response.toLowerCase()).toContain('marty');
-    expect(res.actions).toBeDefined();
+  it('propagates HTTP error when backend returns non-200 with error detail', async () => {
+    const errorResponse = new Response(
+      JSON.stringify({ detail: 'Conversational agent service is unavailable at http://127.0.0.1:8001' }),
+      { status: 502, statusText: 'Bad Gateway' },
+    );
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(errorResponse);
+
+    let errorCaught: any = null;
+    await expect(
+      streamChatMessage('Hello', [], {
+        onError: (err) => {
+          errorCaught = err;
+        },
+      }),
+    ).rejects.toThrow('Chat error (502): Conversational agent service is unavailable at http://127.0.0.1:8001');
+
+    expect(errorCaught?.message).toContain('Conversational agent service is unavailable');
+  });
+
+  it('propagates SSE event: error directly to caller and onError callback', async () => {
+    const chunks = [
+      'event: error\ndata: {"error": "Agent error: Model rate limit exceeded"}\n\n',
+    ];
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(createMockSseResponse(chunks));
+
+    let errorCaught: any = null;
+    await expect(
+      streamChatMessage('Hello', [], {
+        onError: (err) => {
+          errorCaught = err;
+        },
+      }),
+    ).rejects.toThrow('Agent error: Model rate limit exceeded');
+
+    expect(errorCaught?.message).toBe('Agent error: Model rate limit exceeded');
+  });
+
+  it('streams via XMLHttpRequest when in React Native mobile environment', async () => {
+    // Mock navigator.product as 'ReactNative'
+    const originalNavigator = globalThis.navigator;
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { product: 'ReactNative' },
+      configurable: true,
+      writable: true,
+    });
+
+    class MockXMLHttpRequest {
+      open = vi.fn();
+      setRequestHeader = vi.fn();
+      timeout = 0;
+      status = 200;
+      statusText = 'OK';
+      readyState = 1;
+      responseText = '';
+      onreadystatechange: (() => void) | null = null;
+      onprogress: (() => void) | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      ontimeout: (() => void) | null = null;
+
+      send = vi.fn(() => {
+        // Step 1: readyState 3 with first chunk
+        this.readyState = 3;
+        this.responseText = 'event: delta\ndata: {"text": "Hello "}\n\n';
+        this.onreadystatechange?.();
+
+        // Step 2: readyState 3 with second chunk
+        this.responseText += 'event: delta\ndata: {"text": "there!"}\n\n';
+        this.onreadystatechange?.();
+
+        // Step 3: readyState 4 with done event
+        this.readyState = 4;
+        this.responseText += 'event: done\ndata: {"response": "Hello there!", "actions": []}\n\n';
+        this.onreadystatechange?.();
+      });
+    }
+
+    const originalXHR = (globalThis as any).XMLHttpRequest;
+    (globalThis as any).XMLHttpRequest = MockXMLHttpRequest;
+
+    try {
+      const deltas: string[] = [];
+      const result = await streamChatMessage('Hi', [], {
+        onDelta: (d) => deltas.push(d),
+      });
+
+      expect(deltas).toEqual(['Hello ', 'there!']);
+      expect(result.response).toBe('Hello there!');
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', {
+        value: originalNavigator,
+        configurable: true,
+        writable: true,
+      });
+      (globalThis as any).XMLHttpRequest = originalXHR;
+    }
+  });
+
+  it('sendChatMessage works as convenience wrapper returning full response', async () => {
+    const chunks = [
+      'event: delta\ndata: {"text": "Budget is good"}\n\n',
+      'event: done\ndata: {"response": "Budget is good", "actions": []}\n\n',
+    ];
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(createMockSseResponse(chunks));
+
+    const result = await sendChatMessage('How are budgets?');
+    expect(result.response).toBe('Budget is good');
+    expect(result.actions).toEqual([]);
   });
 });

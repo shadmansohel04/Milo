@@ -15,6 +15,7 @@ export interface ChatMessage {
   timestamp: string; // ISO string
   status?: MessageStatus;
   actions?: ChatAction[];
+  isThinking?: boolean;
 }
 
 export interface QuickPrompt {
