@@ -15,7 +15,10 @@ from sse_starlette.sse import EventSourceResponse
 from conversational_agent.agent import advisor_agent
 from conversational_agent.models import AgentDeps, CategoryRecord
 
-load_dotenv()
+from pathlib import Path
+
+env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(env_path)
 logger = logging.getLogger("conversational_agent.server")
 
 app = FastAPI(title="LedgerAI Conversational Agent Service", version="1.0.0")
@@ -50,6 +53,50 @@ class ChatResponse(BaseModel):
   actions: list[ChatAction] = Field(default_factory=list)
 
 
+CATEGORY_CACHE_TTL_SECONDS = 300  # 5-minute in-memory cache
+_category_cache: dict[str, tuple[float, list[CategoryRecord]]] = {}
+
+
+async def get_cached_categories(
+  api_base_url: str,
+  access_token: str,
+) -> tuple[list[CategoryRecord], float, bool]:
+  """Return (categories, elapsed_ms, is_cache_hit).
+
+  Caches categories per access_token for 5 minutes to avoid a blocking HTTP round-trip
+  to backend-api on every chat message.
+  """
+  now = time.time()
+  cached = _category_cache.get(access_token)
+  if cached:
+    cached_time, cached_list = cached
+    if now - cached_time < CATEGORY_CACHE_TTL_SECONDS:
+      return cached_list, 0.0, True
+
+  # Evict expired entries if cache gets large
+  if len(_category_cache) > 200:
+    expired = [k for k, (t, _) in _category_cache.items() if now - t >= CATEGORY_CACHE_TTL_SECONDS]
+    for k in expired:
+      _category_cache.pop(k, None)
+
+  cat_start = time.perf_counter()
+  categories: list[CategoryRecord] = []
+  headers = {"Authorization": f"Bearer {access_token}"}
+  try:
+    async with httpx.AsyncClient(timeout=10.0) as client:
+      resp = await client.get(f"{api_base_url}/categories", headers=headers)
+      if resp.status_code == 404:
+        resp = await client.get(f"{api_base_url}/expenses/categories", headers=headers)
+      if resp.status_code == 200:
+        categories = TypeAdapter(list[CategoryRecord]).validate_python(resp.json())
+        _category_cache[access_token] = (now, categories)
+  except Exception as e:
+    logger.warning("Could not fetch categories: %s", e)
+
+  fetch_ms = (time.perf_counter() - cat_start) * 1000
+  return categories, fetch_ms, False
+
+
 @app.get("/health")
 async def health_check():
   return {"status": "ok", "service": "conversational-agent"}
@@ -68,24 +115,16 @@ async def chat_endpoint(
 
   request_start = time.perf_counter()
 
-  # Retrieve user categories to build financial context
-  categories: list[CategoryRecord] = []
-  headers = {"Authorization": f"Bearer {access_token}"}
-  category_fetch_ms = 0.0
-  try:
-    cat_start = time.perf_counter()
-    async with httpx.AsyncClient(timeout=10.0) as client:
-      resp = await client.get(f"{api_base_url}/categories", headers=headers)
-      if resp.status_code == 404:
-        resp = await client.get(f"{api_base_url}/expenses/categories", headers=headers)
-      if resp.status_code == 200:
-        categories = TypeAdapter(list[CategoryRecord]).validate_python(resp.json())
-    category_fetch_ms = (time.perf_counter() - cat_start) * 1000
-  except Exception as e:
-    category_fetch_ms = (time.perf_counter() - cat_start) * 1000
-    logger.warning("Could not fetch categories: %s", e)
+  # Retrieve user categories to build financial context (with 5-minute memory cache)
+  categories, category_fetch_ms, is_cache_hit = await get_cached_categories(
+    api_base_url=api_base_url,
+    access_token=access_token,
+  )
 
-  logger.info("[timing] category_fetch=%.1fms", category_fetch_ms)
+  if is_cache_hit:
+    logger.info("[timing] category_fetch=0.0ms (cache hit)")
+  else:
+    logger.info("[timing] category_fetch=%.1fms (network)", category_fetch_ms)
 
   deps = AgentDeps(
     api_base_url=api_base_url,

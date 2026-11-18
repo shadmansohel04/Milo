@@ -7,7 +7,12 @@ os.environ["TEXT_MODEL"] = "test"
 os.environ["GEMINI_API_KEY"] = "fake-key"
 os.environ["GOOGLE_API_KEY"] = "fake-key"
 
-from conversational_agent.server import ChatRequest, chat_endpoint
+from conversational_agent.server import (
+  ChatRequest,
+  chat_endpoint,
+  get_cached_categories,
+  _category_cache,
+)
 
 
 def test_server_requires_bearer_token():
@@ -24,5 +29,30 @@ def test_server_requires_bearer_token():
   print("test_server_requires_bearer_token: PASS")
 
 
+def test_category_caching():
+  import time
+  from conversational_agent.models import CategoryRecord
+
+  _category_cache.clear()
+
+  # Pre-seed cache
+  fake_token = "cached-token-123"
+  fake_cats = [CategoryRecord(categoryid=1, parent_categoryid=None, name="Groceries")]
+  _category_cache[fake_token] = (time.time(), fake_cats)
+
+  # Fetch should be a cache hit (step coroutine without event loop)
+  coro = get_cached_categories("http://fake-api", fake_token)
+  try:
+    coro.send(None)
+  except StopIteration as e:
+    cats, elapsed, is_hit = e.value
+    assert is_hit is True
+    assert elapsed == 0.0
+    assert len(cats) == 1
+    assert cats[0].name == "Groceries"
+  print("test_category_caching: PASS")
+
+
 if __name__ == "__main__":
   test_server_requires_bearer_token()
+  test_category_caching()

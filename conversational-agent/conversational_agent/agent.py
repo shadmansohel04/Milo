@@ -27,8 +27,11 @@ from conversational_agent.tools import (
   register_all_tools,
 )
 
+from pathlib import Path
+
 pydantic_ai.BANNER_ENABLED = False
-load_dotenv()
+env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(env_path)
 if os.getenv("GEMINI_API_KEY") and not os.getenv("GOOGLE_API_KEY"):
   os.environ["GOOGLE_API_KEY"] = os.environ["GEMINI_API_KEY"]
 
@@ -71,7 +74,10 @@ if not text_model_name:
     "(e.g. TEXT_MODEL=google:gemini-4-hydrogen or TEXT_MODEL=openai:gpt-4o-mini)."
   )
 
-text_model = FallbackModel(text_model_name, fallback_model_1, fallback_model_2)
+if text_model_name == "test":
+  text_model = "test"
+else:
+  text_model = FallbackModel(text_model_name, fallback_model_1, fallback_model_2)
 
 advisor_agent = Agent(
   text_model,
