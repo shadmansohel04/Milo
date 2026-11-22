@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { streamChatMessage, sendChatMessage, createSseParser } from '../chat-api';
+import { streamChatMessage, sendChatMessage, createSseParser, streamChatEvents } from '../chat-api';
 
 vi.mock('@/context/auth', () => ({
   getAccessToken: vi.fn().mockResolvedValue('test-bearer-token'),
@@ -104,6 +104,29 @@ describe('streamChatMessage & sendChatMessage SSE service', () => {
     expect(result.actions).toHaveLength(1);
     expect(result.actions?.[0].label).toBe('View Budgets');
     expect(doneResult).toEqual(result);
+  });
+
+  it('streamChatEvents yields typed events sequentially via async iteration', async () => {
+    const chunks = [
+      'event: thinking\ndata: {"status": "thinking"}\n\n',
+      'event: delta\ndata: {"text": "Budget "}\n\n',
+      'event: delta\ndata: {"text": "update."}\n\n',
+      'event: done\ndata: {"response": "Budget update.", "actions": []}\n\n',
+    ];
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(createMockSseResponse(chunks));
+
+    const events: any[] = [];
+    for await (const ev of streamChatEvents('Update?')) {
+      events.push(ev);
+    }
+
+    expect(events).toEqual([
+      { type: 'thinking' },
+      { type: 'delta', text: 'Budget ' },
+      { type: 'delta', text: 'update.' },
+      { type: 'done', response: 'Budget update.', actions: [] },
+    ]);
   });
 
   it('throws descriptive error if EXPO_PUBLIC_API_URL is missing', async () => {

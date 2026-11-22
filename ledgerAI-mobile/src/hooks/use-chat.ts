@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import type { ChatMessage, ChatAction } from '@/components/chat/types';
-import { streamChatMessage } from '@/services/chat-api';
+import { streamChatEvents } from '@/services/chat-api';
 
 export function useChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -90,29 +90,22 @@ export function useChat() {
       };
 
       try {
-        const streamPromise = streamChatMessage(trimmed, history, {
-          onThinking: () => {
+        for await (const event of streamChatEvents(trimmed, history)) {
+          if (event.type === 'thinking') {
             createThinkingBubble();
-          },
-          onDelta: (delta: string) => {
-            targetText += delta;
+          } else if (event.type === 'delta') {
+            targetText += event.text;
             scheduleFlush();
-          },
-          onDone: (result) => {
-            targetText = result.response || targetText;
-            finalActions = result.actions || [];
+          } else if (event.type === 'done') {
+            targetText = event.response || targetText;
+            finalActions = event.actions || [];
             if (flushTimer) {
               clearTimeout(flushTimer);
               flushTimer = null;
             }
             updateBubble(targetText, finalActions);
-          },
-          onError: () => {
-            // Handled via streamChatMessage promise rejection in outer catch block
-          },
-        });
-
-        await streamPromise;
+          }
+        }
       } catch (err: any) {
         if (flushTimer) {
           clearTimeout(flushTimer);
