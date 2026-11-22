@@ -44,13 +44,12 @@ export function useOnboardingState() {
 
   const goBack = useCallback(() => {
     setErrorMessage(null);
-    setDirection('backward');
-    if (step === 'password') {
+    // Only allow going back from password to identity before account creation
+    if (step === 'password' && !isSubmitting) {
+      setDirection('backward');
       setStep('identity');
-    } else if (step === 'bank_link') {
-      setStep('password');
     }
-  }, [step]);
+  }, [isSubmitting, step]);
 
   const advanceToPassword = useCallback(() => {
     setErrorMessage(null);

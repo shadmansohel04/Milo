@@ -37,6 +37,7 @@ export default function StepIdentity({
   const [emailFocused, setEmailFocused] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const nameInputRef = useRef<TextInput>(null);
   const emailInputRef = useRef<TextInput>(null);
 
   // Shake animation on validation error
@@ -100,6 +101,7 @@ export default function StepIdentity({
             </Text>
             <View style={styles.inputRow}>
               <TextInput
+                ref={nameInputRef}
                 style={styles.input}
                 placeholder="e.g. Alex"
                 placeholderTextColor="#86948a"
@@ -162,19 +164,19 @@ export default function StepIdentity({
               )}
             </View>
           </Animated.View>
-
-          {/* Inline Error Message */}
-          {errorMessage && (
-            <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
-              <Ionicons name="alert-circle" size={16} color="#ffb4ab" />
-              <Text style={styles.errorText}>{errorMessage}</Text>
-            </Animated.View>
-          )}
         </View>
       </Animated.View>
 
       {/* Bottom Actions */}
       <View style={styles.bottomSection}>
+        {/* Inline Error Message */}
+        {errorMessage && (
+          <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
+            <Ionicons name="alert-circle" size={16} color="#ffb4ab" />
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </Animated.View>
+        )}
+
         <Pressable
           onPress={handleContinue}
           style={({ pressed }) => [styles.continueBtn, pressed && styles.btnPressed]}
@@ -266,24 +268,27 @@ const styles = StyleSheet.create({
     color: '#e0e3e8',
     fontWeight: '500',
     padding: 0,
-    height: 28,
+    height: 36,
+    minHeight: 36,
   },
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 180, 171, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(255, 180, 171, 0.25)',
-    marginTop: 4,
+    width: '100%',
   },
   errorText: {
     fontSize: 13,
     color: '#ffb4ab',
-    fontWeight: '500',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   bottomSection: {
     gap: 16,

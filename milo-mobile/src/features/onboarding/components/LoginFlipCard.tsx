@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -34,6 +34,9 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const emailInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInput>(null);
 
   const shakeOffset = useSharedValue(0);
   const shakeStyle = useAnimatedStyle(() => ({
@@ -78,7 +81,7 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
   return (
     <View style={styles.container}>
       <Animated.View style={[styles.content, shakeStyle]}>
-        <Animated.View entering={FadeInDown.duration(400).springify()}>
+        <Animated.View entering={FadeInDown.duration(300).springify()}>
           <Text style={styles.title}>Sign in to Milo.</Text>
           <Text style={styles.subtitle}>
             Enter your credentials to access your spending dashboard and budgets.
@@ -88,13 +91,14 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
         <View style={styles.form}>
           {/* Email input */}
           <Animated.View
-            entering={FadeInDown.delay(100).duration(400).springify()}
+            entering={FadeInDown.delay(60).duration(250)}
             style={[styles.inputCard, emailFocused && styles.inputCardFocused]}
           >
             <Text style={[styles.label, emailFocused && styles.labelFocused]}>
               EMAIL ADDRESS
             </Text>
             <TextInput
+              ref={emailInputRef}
               style={styles.input}
               placeholder="alex@example.com"
               placeholderTextColor="#86948a"
@@ -112,12 +116,13 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="next"
+              onSubmitEditing={() => passwordInputRef.current?.focus()}
             />
           </Animated.View>
 
           {/* Password input */}
           <Animated.View
-            entering={FadeInDown.delay(180).duration(400).springify()}
+            entering={FadeInDown.delay(120).duration(250)}
             style={[styles.inputCard, passwordFocused && styles.inputCardFocused]}
           >
             <Text style={[styles.label, passwordFocused && styles.labelFocused]}>
@@ -125,6 +130,7 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
             </Text>
             <View style={styles.inputRow}>
               <TextInput
+                ref={passwordInputRef}
                 style={styles.input}
                 placeholder="Your master password"
                 placeholderTextColor="#86948a"
@@ -160,19 +166,19 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
               </Pressable>
             </View>
           </Animated.View>
-
-          {/* Error Message */}
-          {errorMsg && (
-            <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
-              <Ionicons name="alert-circle" size={16} color="#ffb4ab" />
-              <Text style={styles.errorText}>{errorMsg}</Text>
-            </Animated.View>
-          )}
         </View>
       </Animated.View>
 
       {/* Bottom CTA */}
       <View style={styles.bottomSection}>
+        {/* Error Message */}
+        {errorMsg && (
+          <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
+            <Ionicons name="alert-circle" size={16} color="#ffb4ab" />
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          </Animated.View>
+        )}
+
         <Pressable
           onPress={handleLogin}
           disabled={isSubmitting}
@@ -275,7 +281,8 @@ const styles = StyleSheet.create({
     color: '#e0e3e8',
     fontWeight: '500',
     padding: 0,
-    height: 28,
+    height: 36,
+    minHeight: 36,
   },
   eyeBtn: {
     padding: 4,
@@ -283,19 +290,21 @@ const styles = StyleSheet.create({
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 180, 171, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(255, 180, 171, 0.25)',
-    marginTop: 4,
+    width: '100%',
   },
   errorText: {
     fontSize: 13,
     color: '#ffb4ab',
-    fontWeight: '500',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   bottomSection: {
     gap: 16,

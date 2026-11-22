@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -40,6 +40,7 @@ export default function StepPassword({
   const [showPassword, setShowPassword] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const passwordInputRef = useRef<TextInput>(null);
 
   // Evaluate password strength: 0 = weak, 1 = moderate, 2 = strong
   const strengthInfo = useMemo(() => {
@@ -113,6 +114,7 @@ export default function StepPassword({
           </Text>
           <View style={styles.inputRow}>
             <TextInput
+              ref={passwordInputRef}
               style={styles.input}
               placeholder="At least 8 characters"
               placeholderTextColor="#86948a"
@@ -164,7 +166,10 @@ export default function StepPassword({
             {strengthInfo.text}
           </Text>
         </Animated.View>
+      </Animated.View>
 
+      {/* Bottom CTA */}
+      <View style={styles.bottomSection}>
         {/* Error Feedback */}
         {activeError && (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
@@ -183,14 +188,11 @@ export default function StepPassword({
             style={styles.alreadyExistsBtn}
           >
             <Text style={styles.alreadyExistsText}>
-              Tap here to sign in with this email $\rightarrow$
+              Tap here to sign in with this email →
             </Text>
           </Pressable>
         )}
-      </Animated.View>
 
-      {/* Bottom CTA */}
-      <View style={styles.bottomSection}>
         <Pressable
           onPress={handleSubmit}
           disabled={isSubmitting}
@@ -278,7 +280,8 @@ const styles = StyleSheet.create({
     color: '#e0e3e8',
     fontWeight: '500',
     padding: 0,
-    height: 28,
+    height: 36,
+    minHeight: 36,
   },
   eyeBtn: {
     padding: 4,
@@ -302,31 +305,35 @@ const styles = StyleSheet.create({
   errorContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: 14,
     backgroundColor: 'rgba(255, 180, 171, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(255, 180, 171, 0.25)',
-    marginTop: 14,
+    width: '100%',
   },
   errorText: {
     fontSize: 13,
     color: '#ffb4ab',
-    fontWeight: '500',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   alreadyExistsBtn: {
-    marginTop: 12,
-    alignSelf: 'flex-start',
-    paddingVertical: 6,
+    alignSelf: 'center',
+    paddingVertical: 4,
   },
   alreadyExistsText: {
     color: '#4edea3',
     fontSize: 13,
     fontWeight: '600',
+    textAlign: 'center',
   },
   bottomSection: {
+    gap: 16,
+    alignItems: 'center',
     width: '100%',
   },
   continueBtn: {

@@ -4,13 +4,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   View,
+  BackHandler,
+  TouchableWithoutFeedback,
+  Keyboard,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  interpolate,
+  FadeIn,
+  FadeOut,
 } from 'react-native-reanimated';
 
 import AmbientGlow from './components/AmbientGlow';
@@ -45,43 +46,39 @@ export default function OnboardingScreen() {
     finalizeOnboarding,
   } = useOnboardingState();
 
-  // 3D Flip animation value (0 = Onboarding, 1 = Login)
-  const flipProgress = useSharedValue(0);
-
+  // Handle hardware / gesture back button
   useEffect(() => {
-    flipProgress.value = withSpring(isLoginMode ? 1 : 0, {
-      damping: 16,
-      stiffness: 120,
-    });
-  }, [flipProgress, isLoginMode]);
-
-  // Front card (Onboarding)
-  const frontAnimatedStyle = useAnimatedStyle(() => {
-    const rotateValue = interpolate(flipProgress.value, [0, 1], [0, 180]);
-    return {
-      transform: [
-        { perspective: 1200 },
-        { rotateY: `${rotateValue}deg` },
-      ],
-      backfaceVisibility: 'hidden',
-      zIndex: isLoginMode ? 0 : 1,
-      pointerEvents: isLoginMode ? 'none' : 'auto',
+    const onBackPress = () => {
+      // If in login mode, pressing back returns to onboarding
+      if (isLoginMode) {
+        toggleLoginMode();
+        return true;
+      }
+      // Allow going back from password to identity before account creation
+      if (step === 'password' && !isSubmitting) {
+        goBack();
+        return true;
+      }
+      // Once account is created (bank_link or celebration), prevent going back to account creation
+      if (step === 'bank_link' || step === 'celebration') {
+        return true;
+      }
+      return false;
     };
-  });
 
-  // Back card (Login)
-  const backAnimatedStyle = useAnimatedStyle(() => {
-    const rotateValue = interpolate(flipProgress.value, [0, 1], [180, 360]);
-    return {
-      transform: [
-        { perspective: 1200 },
-        { rotateY: `${rotateValue}deg` },
-      ],
-      backfaceVisibility: 'hidden',
-      zIndex: isLoginMode ? 1 : 0,
-      pointerEvents: isLoginMode ? 'auto' : 'none',
-    };
-  });
+    const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => sub.remove();
+  }, [goBack, isLoginMode, isSubmitting, step, toggleLoginMode]);
+
+  const handleDismissKeyboard = () => {
+    Keyboard.dismiss();
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && typeof activeEl.blur === 'function') {
+        activeEl.blur();
+      }
+    }
+  };
 
   return (
     <View style={styles.root}>
@@ -94,69 +91,83 @@ export default function OnboardingScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
         >
-          {/* Top Progress & Mode Header */}
-          <OnboardingProgressBar
-            currentStep={step}
-            isLoginMode={isLoginMode}
-            canGoBack={step !== 'identity'}
-            onGoBack={goBack}
-          />
-
-          {/* Flip Container */}
-          <View style={styles.stageContainer}>
-            {/* Front: Onboarding Steps */}
-            <Animated.View style={[styles.cardSurface, frontAnimatedStyle]}>
-              <AnimatedStepWrapper stepKey={step} direction={direction}>
-                {step === 'identity' && (
-                  <StepIdentity
-                    name={formData.name}
-                    email={formData.email}
-                    onUpdateName={updateName}
-                    onUpdateEmail={updateEmail}
-                    onContinue={advanceToPassword}
-                    onSwitchToLogin={toggleLoginMode}
-                  />
-                )}
-
-                {step === 'password' && (
-                  <StepPassword
-                    name={formData.name}
-                    email={formData.email}
-                    password={formData.password}
-                    isSubmitting={isSubmitting}
-                    externalError={errorMessage}
-                    onUpdatePassword={updatePassword}
-                    onSubmit={submitCredentials}
-                    onSwitchToLogin={toggleLoginMode}
-                  />
-                )}
-
-                {step === 'bank_link' && (
-                  <StepBankLink
-                    onSuccess={handleBankLinked}
-                    onSkip={handleSkipBank}
-                  />
-                )}
-
-                {step === 'celebration' && (
-                  <StepCelebration
-                    name={formData.name}
-                    institutionName={institutionName}
-                    accountsCount={accountsCount}
-                    onComplete={finalizeOnboarding}
-                  />
-                )}
-              </AnimatedStepWrapper>
-            </Animated.View>
-
-            {/* Back: Login Form */}
-            <Animated.View style={[styles.cardSurface, styles.backSurface, backAnimatedStyle]}>
-              <LoginFlipCard
-                initialEmail={formData.email}
-                onSwitchToSignup={toggleLoginMode}
+          <TouchableWithoutFeedback onPress={handleDismissKeyboard} accessible={false}>
+            <View style={styles.innerContainer}>
+              {/* Top Progress & Mode Header */}
+              <OnboardingProgressBar
+                currentStep={step}
+                isLoginMode={isLoginMode}
+                canGoBack={step === 'password' && !isSubmitting}
+                onGoBack={goBack}
               />
-            </Animated.View>
-          </View>
+
+              {/* Stage Content: Simple & clean cross-fade between Onboarding and Login */}
+              <View style={styles.stageContainer}>
+                {isLoginMode ? (
+                  <Animated.View
+                    key="login-stage"
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(120)}
+                    style={styles.cardSurface}
+                  >
+                    <LoginFlipCard
+                      initialEmail={formData.email}
+                      onSwitchToSignup={toggleLoginMode}
+                    />
+                  </Animated.View>
+                ) : (
+                  <Animated.View
+                    key="onboarding-stage"
+                    entering={FadeIn.duration(180)}
+                    exiting={FadeOut.duration(120)}
+                    style={styles.cardSurface}
+                  >
+                    <AnimatedStepWrapper stepKey={step} direction={direction}>
+                      {step === 'identity' && (
+                        <StepIdentity
+                          name={formData.name}
+                          email={formData.email}
+                          onUpdateName={updateName}
+                          onUpdateEmail={updateEmail}
+                          onContinue={advanceToPassword}
+                          onSwitchToLogin={toggleLoginMode}
+                        />
+                      )}
+
+                      {step === 'password' && (
+                        <StepPassword
+                          name={formData.name}
+                          email={formData.email}
+                          password={formData.password}
+                          isSubmitting={isSubmitting}
+                          externalError={errorMessage}
+                          onUpdatePassword={updatePassword}
+                          onSubmit={submitCredentials}
+                          onSwitchToLogin={toggleLoginMode}
+                        />
+                      )}
+
+                      {step === 'bank_link' && (
+                        <StepBankLink
+                          onSuccess={handleBankLinked}
+                          onSkip={handleSkipBank}
+                        />
+                      )}
+
+                      {step === 'celebration' && (
+                        <StepCelebration
+                          name={formData.name}
+                          institutionName={institutionName}
+                          accountsCount={accountsCount}
+                          onComplete={finalizeOnboarding}
+                        />
+                      )}
+                    </AnimatedStepWrapper>
+                  </Animated.View>
+                )}
+              </View>
+            </View>
+          </TouchableWithoutFeedback>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
@@ -174,23 +185,14 @@ const styles = StyleSheet.create({
   keyboardContainer: {
     flex: 1,
   },
+  innerContainer: {
+    flex: 1,
+  },
   stageContainer: {
     flex: 1,
-    position: 'relative',
     marginTop: 8,
   },
   cardSurface: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  backSurface: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+    flex: 1,
   },
 });
