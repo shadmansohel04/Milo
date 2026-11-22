@@ -1,7 +1,69 @@
 import React from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import theme from '@/constants/theme';
+import Skeleton, { SkeletonGroup } from '@/components/shared/Skeleton';
 
+const { colors, spacing, borderRadius } = theme;
+
+/**
+ * Inner skeleton content for the budget page:
+ * Summary card + 3 group cards with synchronized shimmer animation.
+ */
+export function BudgetSkeletonContent() {
+  return (
+    <SkeletonGroup>
+      {/* Summary Card Skeleton */}
+      <View style={styles.summaryCard}>
+        <View style={styles.rowBetween}>
+          <Skeleton width={140} height={28} borderRadius={borderRadius.md} />
+          <Skeleton width={80} height={20} borderRadius={borderRadius.full} />
+        </View>
+        <Skeleton width="100%" height={6} borderRadius={borderRadius.full} />
+        <View style={styles.rowBetween}>
+          <Skeleton width={90} height={14} borderRadius={borderRadius.sm} />
+          <Skeleton width={90} height={14} borderRadius={borderRadius.sm} />
+        </View>
+      </View>
+
+      {/* Budget Group Cards Skeleton */}
+      {[1, 2, 3].map((i) => (
+        <View key={i} style={styles.groupCard}>
+          <View style={styles.groupHeader}>
+            <View style={styles.rowLeft}>
+              <Skeleton
+                width={36}
+                height={36}
+                borderRadius={borderRadius.lg}
+                baseColor={colors.surfaceContainerHigh}
+              />
+              <Skeleton width={130} height={20} borderRadius={borderRadius.md} />
+            </View>
+            <Skeleton width={90} height={20} borderRadius={borderRadius.md} />
+          </View>
+          <Skeleton width="100%" height={6} borderRadius={borderRadius.full} />
+
+          <View style={styles.childrenContainer}>
+            <View style={styles.childRow}>
+              <Skeleton width={100} height={16} borderRadius={borderRadius.sm} />
+              <Skeleton width={70} height={16} borderRadius={borderRadius.sm} />
+            </View>
+            <Skeleton width="100%" height={4} borderRadius={borderRadius.full} />
+
+            <View style={[styles.childRow, { marginTop: 8 }]}>
+              <Skeleton width={100} height={16} borderRadius={borderRadius.sm} />
+              <Skeleton width={70} height={16} borderRadius={borderRadius.sm} />
+            </View>
+            <Skeleton width="100%" height={4} borderRadius={borderRadius.full} />
+          </View>
+        </View>
+      ))}
+    </SkeletonGroup>
+  );
+}
+
+/**
+ * Standalone BudgetSkeleton screen loader (e.g. initial full-screen loading).
+ */
 export default function BudgetSkeleton() {
   return (
     <ScrollView
@@ -16,68 +78,16 @@ export default function BudgetSkeleton() {
       scrollEnabled={false}
     >
       <View style={{ paddingTop: 4, marginBottom: 4 }}>
-        <View style={styles.skeletonTitle} />
+        <Skeleton width={120} height={32} borderRadius={borderRadius.md} />
       </View>
 
-      {/* Summary Card Skeleton */}
-      <View style={styles.summaryCard}>
-        <View style={styles.rowBetween}>
-          <View style={styles.skeletonMetric} />
-          <View style={styles.skeletonPill} />
-        </View>
-        <View style={styles.skeletonBar} />
-        <View style={styles.rowBetween}>
-          <View style={styles.skeletonTextSmall} />
-          <View style={styles.skeletonTextSmall} />
-        </View>
-      </View>
-
-      {/* Budget Group Cards Skeleton */}
-      {[1, 2, 3].map((i) => (
-        <View key={i} style={styles.groupCard}>
-          <View style={styles.groupHeader}>
-            <View style={styles.rowLeft}>
-              <View style={styles.skeletonIconBox} />
-              <View style={styles.skeletonGroupTitle} />
-            </View>
-            <View style={styles.skeletonAmount} />
-          </View>
-          <View style={styles.skeletonBar} />
-          
-          <View style={styles.childrenContainer}>
-            <View style={styles.childRow}>
-              <View style={styles.skeletonChildName} />
-              <View style={styles.skeletonChildAmount} />
-            </View>
-            <View style={styles.skeletonBarSmall} />
-            
-            <View style={[styles.childRow, { marginTop: 8 }]}>
-              <View style={styles.skeletonChildName} />
-              <View style={styles.skeletonChildAmount} />
-            </View>
-            <View style={styles.skeletonBarSmall} />
-          </View>
-        </View>
-      ))}
+      <BudgetSkeletonContent />
     </ScrollView>
   );
 }
 
-const { colors, spacing, borderRadius } = theme;
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  groupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  skeletonTitle: {
-    width: 120,
-    height: 32,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
   summaryCard: {
     backgroundColor: colors.surfaceContainerLow,
     borderRadius: borderRadius.xl,
@@ -90,6 +100,11 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: 12,
   },
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -100,54 +115,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  skeletonMetric: {
-    width: 140,
-    height: 28,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonPill: {
-    width: 80,
-    height: 20,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonBar: {
-    width: '100%',
-    height: 6,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonBarSmall: {
-    width: '100%',
-    height: 4,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonTextSmall: {
-    width: 90,
-    height: 14,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: borderRadius.lg,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  skeletonGroupTitle: {
-    width: 130,
-    height: 20,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonAmount: {
-    width: 90,
-    height: 20,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
   childrenContainer: {
     paddingLeft: 44,
     gap: 8,
@@ -157,17 +124,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  skeletonChildName: {
-    width: 100,
-    height: 16,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceContainerHighest,
-  },
-  skeletonChildAmount: {
-    width: 70,
-    height: 16,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.surfaceContainerHighest,
   },
 });

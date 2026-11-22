@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getAccessToken, invalidateSession } from '@/context/auth';
+import { queryClient } from '@/lib/query-client';
 import type { ExpensePayload } from '@/components/expenses/types';
 
 const ExpenseResponseSchema = z.object({
@@ -38,11 +39,7 @@ const ErrorBodySchema = z.object({
 
 const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 const REQUEST_TIMEOUT_MS = 15_000;
-const EXPENSE_CACHE_TTL_MS = 45_000;
 const SESSION_EXPIRED = 'Your session has expired. Please sign in again.';
-const expenseCache = new Map<string, { items: ExpenseFeedItem[]; cachedAt: number }>();
-const pendingExpenseRequests = new Map<string, Promise<ExpenseFeedItem[]>>();
-let expenseCacheVersion = 0;
 const expenseUpdateListeners = new Set<() => void>();
 
 export function subscribeToExpenseUpdates(listener: () => void): () => void {
@@ -51,9 +48,7 @@ export function subscribeToExpenseUpdates(listener: () => void): () => void {
 }
 
 export function invalidateExpenseCache(): void {
-  expenseCacheVersion += 1;
-  expenseCache.clear();
-  pendingExpenseRequests.clear();
+  void queryClient.invalidateQueries({ queryKey: ['expenses'] });
   expenseUpdateListeners.forEach((listener) => listener());
 }
 
@@ -144,39 +139,11 @@ async function request<T>(
 
 export async function getExpenses(limit = 5): Promise<ExpenseFeedItem[]> {
   const token = await requireAuth('loading expenses');
-  const cacheKey = JSON.stringify([token, limit]);
-  const cached = expenseCache.get(cacheKey);
-  if (cached && Date.now() - cached.cachedAt < EXPENSE_CACHE_TTL_MS) {
-    return cached.items;
-  }
-  if (cached) {
-    expenseCache.delete(cacheKey);
-  }
-  const pendingRequest = pendingExpenseRequests.get(cacheKey);
-  if (pendingRequest) {
-    return pendingRequest;
-  }
-
-  const cacheVersion = expenseCacheVersion;
-  const promise = request(
+  return request(
     `/expenses?limit=${encodeURIComponent(String(limit))}`,
     z.array(ExpenseFeedItemSchema),
     { token },
-  ).then((items) => {
-    if (cacheVersion === expenseCacheVersion) {
-      expenseCache.set(cacheKey, { items, cachedAt: Date.now() });
-    }
-    return items;
-  });
-  pendingExpenseRequests.set(cacheKey, promise);
-
-  try {
-    return await promise;
-  } finally {
-    if (pendingExpenseRequests.get(cacheKey) === promise) {
-      pendingExpenseRequests.delete(cacheKey);
-    }
-  }
+  );
 }
 
 export async function updateExpense(

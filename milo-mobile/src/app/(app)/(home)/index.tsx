@@ -1,20 +1,21 @@
-import React, { useCallback, useState } from 'react';
-import { Button, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import theme, { withAlpha } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/context/auth';
 import PrimaryActionButton from '@/components/shared/PrimaryActionButton';
 import type { LinkExit } from 'react-native-plaid-link-sdk';
 import { createLinkToken, exchangePublicToken, getNetWorth } from '@/services/plaid-api';
 import { invalidateExpenseCache, subscribeToExpenseUpdates } from '@/services/expenses-api';
+import { getBudgetsSummary, subscribeToBudgetUpdates, type BudgetGroupData } from '@/services/budgets-api';
 import RecentActivity from '@/components/RecentActivity';
 import NetWorthCard from '@/components/NetWorthCard';
-import BudgetCard from '@/components/BudgetCard';
+import BudgetCard, { BudgetCardSkeleton } from '@/components/BudgetCard';
+import { SkeletonGroup } from '@/components/shared/Skeleton';
 
-interface Budget {
+interface HomeBudget {
   id: string;
   title: string;
   spentAmount: string;
@@ -25,6 +26,58 @@ interface Budget {
   iconColor: string;
   iconBgColor: string;
   progressColor: string;
+  isOver: boolean;
+}
+
+function formatCurrency(n: number): string {
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isInteger(rounded)
+    ? `$${rounded.toLocaleString('en-US')}`
+    : `$${rounded.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+const BUDGET_PALETTES = [
+  { color: theme.colors.primary },
+  { color: theme.colors.secondary },
+  { color: theme.colors.tertiary },
+  { color: theme.colors.primaryFixedDim },
+];
+
+function toHomeBudget(group: BudgetGroupData, index: number): HomeBudget {
+  const spent = group.spent;
+  const limit = group.limit;
+  const percentage = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+  const remaining = limit - spent;
+  const isOver = remaining < 0;
+
+  const palette = BUDGET_PALETTES[index % BUDGET_PALETTES.length];
+
+  let progressColor = palette.color;
+  if (isOver || percentage >= 100) {
+    progressColor = theme.colors.error;
+  } else if (percentage >= 85) {
+    progressColor = theme.colors.tertiary;
+  }
+
+  const iconName = (
+    group.icon && group.icon in MaterialIcons.glyphMap
+      ? group.icon
+      : 'folder'
+  ) as keyof typeof MaterialIcons.glyphMap;
+
+  return {
+    id: String(group.id),
+    title: group.name,
+    spentAmount: formatCurrency(spent),
+    totalAmount: formatCurrency(limit),
+    leftAmount: formatCurrency(Math.abs(remaining)),
+    percentage,
+    iconName,
+    iconColor: isOver ? theme.colors.error : palette.color,
+    iconBgColor: withAlpha(isOver ? theme.colors.error : palette.color, 0.15),
+    progressColor,
+    isOver,
+  };
 }
 
 export default function AppHomeScreen() {
@@ -39,6 +92,10 @@ export default function AppHomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [netWorth, setNetWorth] = useState<number>(0);
 
+  const [budgets, setBudgets] = useState<HomeBudget[]>([]);
+  const [loadingBudgets, setLoadingBudgets] = useState(true);
+  const isFirstBudgetLoad = useRef(true);
+
   const loadNetWorth = useCallback(async () => {
     try {
       const data = await getNetWorth();
@@ -48,80 +105,47 @@ export default function AppHomeScreen() {
     }
   }, []);
 
-  React.useEffect(() => {
-    void loadNetWorth();
-    const unsubscribe = subscribeToExpenseUpdates(() => {
-      void loadNetWorth();
-    });
-    return unsubscribe;
-  }, [loadNetWorth]);
-
-  const [budgets, setBudgets] = useState<Budget[]>([
-    {
-      id: '1',
-      title: 'Food & Dining',
-      spentAmount: '$450',
-      totalAmount: '$600',
-      leftAmount: '$150',
-      percentage: 75,
-      iconName: 'restaurant',
-      iconColor: theme.colors.error,
-      iconBgColor: withAlpha(theme.colors.error, 0.15),
-      progressColor: theme.colors.error,
-    },
-    {
-      id: '2',
-      title: 'Shopping',
-      spentAmount: '$320',
-      totalAmount: '$400',
-      leftAmount: '$80',
-      percentage: 80,
-      iconName: 'shopping-bag',
-      iconColor: theme.colors.primary,
-      iconBgColor: withAlpha(theme.colors.primary, 0.15),
-      progressColor: theme.colors.primary,
-    },
-    {
-      id: '3',
-      title: 'Transport',
-      spentAmount: '$180',
-      totalAmount: '$300',
-      leftAmount: '$120',
-      percentage: 60,
-      iconName: 'directions-car',
-      iconColor: theme.colors.secondary,
-      iconBgColor: withAlpha(theme.colors.secondary, 0.15),
-      progressColor: theme.colors.secondary,
-    },
-    {
-      id: '4',
-      title: 'Entertainment',
-      spentAmount: '$90',
-      totalAmount: '$150',
-      leftAmount: '$60',
-      percentage: 60,
-      iconName: 'local-movies',
-      iconColor: theme.colors.tertiary,
-      iconBgColor: withAlpha(theme.colors.tertiary, 0.15),
-      progressColor: theme.colors.tertiary,
+  const loadBudgets = useCallback(async (isRefresh = false) => {
+    try {
+      if (!isRefresh && isFirstBudgetLoad.current) {
+        setLoadingBudgets(true);
+      }
+      const data = await getBudgetsSummary();
+      const validGroups = (data.groups || []).filter((g) => g.limit > 0);
+      setBudgets(validGroups.map(toHomeBudget));
+      isFirstBudgetLoad.current = false;
+    } catch {
+      // Keep existing budgets if offline
+    } finally {
+      setLoadingBudgets(false);
     }
-  ]);
+  }, []);
 
-  const handleAddBudget = () => {
-    const newBudget: Budget = {
-      id: Date.now().toString(),
-      title: 'New Budget',
-      spentAmount: '$0',
-      totalAmount: '$200',
-      leftAmount: '$200',
-      percentage: 0,
-      iconName: 'flight',
-      iconColor: theme.colors.primary,
-      iconBgColor: withAlpha(theme.colors.primary, 0.15),
-      progressColor: theme.colors.primary,
+  useEffect(() => {
+    void loadNetWorth();
+    void loadBudgets();
+
+    const unsubscribeExpenses = subscribeToExpenseUpdates(() => {
+      void loadNetWorth();
+      void loadBudgets(true);
+    });
+
+    const unsubscribeBudgets = subscribeToBudgetUpdates(() => {
+      void loadBudgets(true);
+    });
+
+    return () => {
+      unsubscribeExpenses();
+      unsubscribeBudgets();
     };
-    setBudgets((prev) => [...prev, newBudget]);
-  };
+  }, [loadNetWorth, loadBudgets]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadNetWorth();
+      void loadBudgets(true);
+    }, [loadNetWorth, loadBudgets]),
+  );
 
   const handleSignOut = async () => {
     try {
@@ -146,6 +170,7 @@ export default function AppHomeScreen() {
       }
       invalidateExpenseCache();
       void loadNetWorth();
+      void loadBudgets(true);
     } catch (error) {
       setLinkError(error instanceof Error ? error.message : 'Could not connect to Plaid. Please try again.');
       setLinkMessage(null);
@@ -188,10 +213,14 @@ export default function AppHomeScreen() {
     }
   };
 
-  const onRefresh = useCallback(() => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    void loadNetWorth();
-  }, [loadNetWorth]);
+    try {
+      await Promise.allSettled([loadNetWorth(), loadBudgets(true)]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [loadNetWorth, loadBudgets]);
   const onRefreshComplete = useCallback(() => setRefreshing(false), []);
 
   return (
@@ -209,36 +238,85 @@ export default function AppHomeScreen() {
         }
       >
         <NetWorthCard amount={netWorth} name="Member" />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.budgetRow}>
-          {budgets.map((budget) => (
-            <BudgetCard
-              key={budget.id}
-              title={budget.title}
-              spentAmount={budget.spentAmount}
-              totalAmount={budget.totalAmount}
-              leftAmount={budget.leftAmount}
-              percentage={budget.percentage}
-              iconName={budget.iconName}
-              iconColor={budget.iconColor}
-              iconBgColor={budget.iconBgColor}
-              progressColor={budget.progressColor}
-            />
-          ))}
-        </ScrollView>
-        <Pressable
-          onPress={handleAddBudget}
-          style={({ pressed }) => [styles.addButton, pressed && styles.addButtonPressed]}
-        >
-          <MaterialIcons name="add-circle" size={20} color={theme.colors.primary} />
-          <Text style={styles.addButtonText}>Add New Budget</Text>
-        </Pressable>
+
+        <View style={styles.budgetSection}>
+          <View style={styles.budgetHeader}>
+            <Text style={styles.sectionHeading}>Budgets</Text>
+            {budgets.length > 0 && (
+              <Pressable
+                hitSlop={8}
+                onPress={() => router.push('/(app)/budgets' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="View all budgets"
+              >
+                <Text style={styles.seeAllText}>See all</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {loadingBudgets && budgets.length === 0 ? (
+            <SkeletonGroup>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.budgetRow}
+              >
+                <BudgetCardSkeleton />
+                <BudgetCardSkeleton />
+              </ScrollView>
+            </SkeletonGroup>
+          ) : budgets.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.budgetRow}
+            >
+              {budgets.map((budget) => (
+                <BudgetCard
+                  key={budget.id}
+                  title={budget.title}
+                  spentAmount={budget.spentAmount}
+                  totalAmount={budget.totalAmount}
+                  leftAmount={budget.leftAmount}
+                  percentage={budget.percentage}
+                  iconName={budget.iconName}
+                  iconColor={budget.iconColor}
+                  iconBgColor={budget.iconBgColor}
+                  progressColor={budget.progressColor}
+                  isOver={budget.isOver}
+                  onPress={() => router.push('/(app)/budgets' as any)}
+                />
+              ))}
+            </ScrollView>
+          ) : (
+            <Pressable
+              onPress={() => router.push('/(app)/budgets' as any)}
+              style={({ pressed }) => [
+                styles.emptyBudgetCard,
+                pressed && styles.emptyBudgetCardPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="No budgets set yet. Tap to manage budgets."
+            >
+              <View style={styles.emptyBudgetIcon}>
+                <MaterialIcons name="account-balance-wallet" size={24} color={theme.colors.primary} />
+              </View>
+              <View style={styles.emptyBudgetContent}>
+                <Text style={styles.emptyBudgetTitle}>No budgets yet</Text>
+                <Text style={styles.emptyBudgetSubtitle}>
+                  Set monthly category limits in the Budgets tab
+                </Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={20} color={theme.colors.outline} />
+            </Pressable>
+          )}
+        </View>
         
         <RecentActivity 
           isRefreshing={refreshing} 
           onRefreshComplete={onRefreshComplete} 
         />
         
-        <Text style={styles.title}>Authenticated Home</Text>
         {Platform.OS !== 'web' && (
           <PrimaryActionButton
             label="Connect bank"
@@ -267,8 +345,60 @@ const styles = StyleSheet.create({
     paddingTop: theme.spacing.md,
     backgroundColor: theme.colors.surface,
   },
-  title: {
+  budgetSection: {
+    gap: theme.spacing.sm,
+  },
+  budgetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 2,
+  },
+  sectionHeading: {
     color: theme.colors.onSurface,
+    fontSize: 22,
+    lineHeight: 30,
+    fontWeight: '700',
+  },
+  seeAllText: {
+    ...theme.typography.labelMd,
+    color: theme.colors.primary,
+  },
+  budgetRow: {
+    gap: theme.spacing.md,
+  },
+  emptyBudgetCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    backgroundColor: theme.colors.surfaceContainer,
+    borderRadius: theme.borderRadius.xl,
+    padding: theme.spacing.md,
+    borderWidth: 1,
+    borderColor: theme.colors.outlineVariant,
+  },
+  emptyBudgetCardPressed: {
+    opacity: 0.85,
+  },
+  emptyBudgetIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.borderRadius.lg,
+    backgroundColor: withAlpha(theme.colors.primary, 0.15),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyBudgetContent: {
+    flex: 1,
+    gap: 2,
+  },
+  emptyBudgetTitle: {
+    ...theme.typography.labelLg,
+    color: theme.colors.onSurface,
+  },
+  emptyBudgetSubtitle: {
+    ...theme.typography.bodySm,
+    color: theme.colors.onSurfaceVariant,
   },
   errorMessage: {
     ...theme.typography.bodySm,
@@ -276,29 +406,6 @@ const styles = StyleSheet.create({
   },
   successMessage: {
     ...theme.typography.bodySm,
-    color: theme.colors.primary,
-  },
-  budgetRow: {
-    gap: theme.spacing.md,
-  },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    paddingVertical: 12,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: theme.colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: theme.colors.outlineVariant,
-    width: '100%',
-  },
-  addButtonPressed: {
-    opacity: 0.7,
-  },
-  addButtonText: {
-    ...theme.typography.labelLg,
     color: theme.colors.primary,
   },
 });

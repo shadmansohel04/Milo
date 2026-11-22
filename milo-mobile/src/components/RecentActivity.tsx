@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import theme from '@/constants/theme';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { getExpenses, subscribeToExpenseUpdates } from '@/services/expenses-api';
 import type { ExpenseFeedItem } from '@/services/expenses-api';
-import {useRouter} from 'expo-router';
+import { useExpenses } from '@/hooks/use-expenses';
+import { useRouter } from 'expo-router';
+import Skeleton, { SkeletonGroup } from '@/components/shared/Skeleton';
 
 const SKELETON_ROWS = 4;
 const amountFormatter = new Intl.NumberFormat(undefined, {
@@ -96,18 +98,38 @@ function toActivityItem(item: ExpenseFeedItem): ActivityItem {
 
 function ActivitySkeleton() {
   return (
-    <>
+    <SkeletonGroup>
       {Array.from({ length: SKELETON_ROWS }, (_, row) => (
         <View key={row} style={[styles.card, styles.skeletonCard]}>
-          <View style={styles.skeletonIcon} />
+          <Skeleton
+            width={40}
+            height={40}
+            borderRadius={borderRadius.full}
+            baseColor={colors.surfaceContainerHigh}
+          />
           <View style={styles.skeletonDetails}>
-            <View style={[styles.skeletonBar, { width: '60%', height: 14 }]} />
-            <View style={[styles.skeletonBar, { width: '42%', height: 12 }]} />
+            <Skeleton
+              width="60%"
+              height={14}
+              borderRadius={borderRadius.full}
+              baseColor={colors.surfaceContainerHigh}
+            />
+            <Skeleton
+              width="42%"
+              height={12}
+              borderRadius={borderRadius.full}
+              baseColor={colors.surfaceContainerHigh}
+            />
           </View>
-          <View style={[styles.skeletonBar, { width: 64, height: 14 }]} />
+          <Skeleton
+            width={64}
+            height={14}
+            borderRadius={borderRadius.full}
+            baseColor={colors.surfaceContainerHigh}
+          />
         </View>
       ))}
-    </>
+    </SkeletonGroup>
   );
 }
 
@@ -215,74 +237,43 @@ export default function RecentActivity({
   isRefreshing?: boolean;
   onRefreshComplete?: () => void;
 }) {
-  const [items, setItems] = useState<ActivityItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const requestVersion = useRef(0);
   const router = useRouter();
-
-  const loadActivity = useCallback(async () => {
-    const currentRequest = ++requestVersion.current;
-    void Promise.resolve().then(() => {
-      if (currentRequest === requestVersion.current) {
-        setError(null);
-      }
-    });
-    try {
-      const expenses = await getExpenses();
-      if (currentRequest === requestVersion.current) {
-        setItems(expenses.map(toActivityItem));
-      }
-    } catch (loadError) {
-      if (currentRequest === requestVersion.current) {
-        setError(
-          loadError instanceof Error ? loadError.message : 'Unable to load recent activity.',
-        );
-      }
-    }
-  }, []);
+  const { data: expenses, isLoading, error, refetch } = useExpenses(5);
 
   useEffect(() => {
     if (isRefreshing) {
-      loadActivity().finally(() => {
+      void refetch().finally(() => {
         onRefreshComplete?.();
       });
     }
-  }, [isRefreshing, loadActivity, onRefreshComplete]);
+  }, [isRefreshing, refetch, onRefreshComplete]);
 
-  useEffect(() => {
-    let active = true;
-    const unsubscribe = subscribeToExpenseUpdates(() => void loadActivity());
-    void Promise.resolve().then(() => {
-      if (active) {
-        void loadActivity();
-      }
-    });
-    return () => {
-      active = false;
-      requestVersion.current += 1;
-      unsubscribe();
-    };
-  }, [loadActivity]);
+  const items = expenses ? expenses.map(toActivityItem) : null;
+  const errorMessage = error instanceof Error ? error.message : error ? 'Unable to load recent activity.' : null;
 
   let content: ReactNode;
-  if (error && items === null) {
-    content = <ActivityError message={error} onRetry={() => void loadActivity()} />;
-  } else if (items === null) {
+  if (errorMessage && items === null) {
+    content = <ActivityError message={errorMessage} onRetry={() => void refetch()} />;
+  } else if (isLoading && items === null) {
     content = <ActivitySkeleton />;
-  } else if (items.length === 0) {
+  } else if (items?.length === 0) {
     content = (
-      <>
-        {error && <ActivityError message={error} onRetry={() => void loadActivity()} />}
+      <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%' }}>
+        {errorMessage && <ActivityError message={errorMessage} onRetry={() => void refetch()} />}
         <ThemedText type="small" themeColor="onSurfaceVariant">No recent activity yet.</ThemedText>
-      </>
+      </Animated.View>
+    );
+  } else if (items) {
+    content = (
+      <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%', gap: spacing.sm }}>
+        {errorMessage && <ActivityError message={errorMessage} onRetry={() => void refetch()} />}
+        {items.map((item) => (
+          <ActivityCard key={item.id} item={item} router={router} />
+        ))}
+      </Animated.View>
     );
   } else {
-    content = (
-      <>
-        {error && <ActivityError message={error} onRetry={() => void loadActivity()} />}
-        {items.map((item) => <ActivityCard key={item.id} item={item} router={router} />)}
-      </>
-    );
+    content = <ActivitySkeleton />;
   }
 
   return (
@@ -290,8 +281,8 @@ export default function RecentActivity({
       <ThemedText type="subtitle" style={styles.heading}>Recent Activity</ThemedText>
       <View
         style={styles.list}
-        accessibilityLabel={items === null && !error ? 'Loading recent activity' : undefined}
-        accessibilityRole={items === null && !error ? 'progressbar' : undefined}
+        accessibilityLabel={items === null && !errorMessage ? 'Loading recent activity' : undefined}
+        accessibilityRole={items === null && !errorMessage ? 'progressbar' : undefined}
       >
         {content}
       </View>

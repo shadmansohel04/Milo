@@ -156,25 +156,50 @@ export async function getBudgetsSummary(month?: string): Promise<BudgetSummary> 
   return budgetRequest(url, BudgetSummaryResponseSchema);
 }
 
+const budgetUpdateListeners = new Set<() => void>();
+
+export function subscribeToBudgetUpdates(listener: () => void): () => void {
+  budgetUpdateListeners.add(listener);
+  return () => {
+    budgetUpdateListeners.delete(listener);
+  };
+}
+
+export function notifyBudgetUpdates(): void {
+  budgetUpdateListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch (e) {
+      console.error('Error in budget update listener', e);
+    }
+  });
+}
+
 export async function createBudget(payload: CreateBudgetPayload): Promise<BudgetResponse> {
-  return budgetRequest('/budgets', BudgetResponseSchema, {
+  const result = await budgetRequest('/budgets', BudgetResponseSchema, {
     method: 'POST',
     body: payload,
   });
+  notifyBudgetUpdates();
+  return result;
 }
 
 export async function updateBudget(
   budgetid: number,
   payload: UpdateBudgetPayload,
 ): Promise<BudgetResponse> {
-  return budgetRequest(`/budgets/${budgetid}`, BudgetResponseSchema, {
+  const result = await budgetRequest(`/budgets/${budgetid}`, BudgetResponseSchema, {
     method: 'PUT',
     body: payload,
   });
+  notifyBudgetUpdates();
+  return result;
 }
 
 export async function deleteBudget(budgetid: number): Promise<{ message: string }> {
-  return budgetRequest(`/budgets/${budgetid}`, DeleteResponseSchema, {
+  const result = await budgetRequest(`/budgets/${budgetid}`, DeleteResponseSchema, {
     method: 'DELETE',
   });
+  notifyBudgetUpdates();
+  return result;
 }

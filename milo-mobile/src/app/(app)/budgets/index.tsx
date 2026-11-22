@@ -3,10 +3,11 @@ import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl } from 'r
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import theme from '@/constants/theme';
 import SummaryCard from '@/components/categories/budgetPage/summaryCard';
 import BudgetGroup, { BudgetEditItem, BudgetAddItem } from '@/components/categories/budgetPage/budgetGroup';
-import BudgetSkeleton from '@/components/categories/budgetPage/BudgetSkeleton';
+import { BudgetSkeletonContent } from '@/components/categories/budgetPage/BudgetSkeleton';
 import BudgetModal, { BudgetModalItem } from '@/components/categories/budgetPage/BudgetModal';
 import { getBudgetsSummary, BudgetSummary } from '@/services/budgets-api';
 
@@ -89,10 +90,6 @@ export default function BudgetsScreen() {
     setModalVisible(true);
   }, []);
 
-  if (loading && !summary) {
-    return <BudgetSkeleton />;
-  }
-
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <ScrollView
@@ -112,62 +109,68 @@ export default function BudgetsScreen() {
           <Text style={styles.heading}>Budgets</Text>
         </View>
 
-        {error ? (
-          <View style={styles.errorCard}>
-            <MaterialIcons name="error-outline" size={24} color={colors.error} />
-            <Text style={styles.errorText}>{error}</Text>
-            <Pressable style={styles.retryBtn} onPress={() => fetchBudgets()}>
-              <Text style={styles.retryText}>Retry</Text>
-            </Pressable>
-          </View>
-        ) : null}
+        {loading && !summary ? (
+          <BudgetSkeletonContent />
+        ) : (
+          <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%', gap: spacing.md }}>
+            {error ? (
+              <View style={styles.errorCard}>
+                <MaterialIcons name="error-outline" size={24} color={colors.error} />
+                <Text style={styles.errorText}>{error}</Text>
+                <Pressable style={styles.retryBtn} onPress={() => fetchBudgets()}>
+                  <Text style={styles.retryText}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
-        <SummaryCard
-          spent={summary?.total_spent ?? 0}
-          limit={summary?.total_budget ?? 0}
-          daysRemaining={summary?.days_remaining ?? 0}
-        />
+            <SummaryCard
+              spent={summary?.total_spent ?? 0}
+              limit={summary?.total_budget ?? 0}
+              daysRemaining={summary?.days_remaining ?? 0}
+            />
 
-        <View style={styles.groups}>
-          {summary?.groups && summary.groups.length > 0 ? (
-            summary.groups.map((g) => (
-              <BudgetGroup
-                key={g.id}
-                group={g}
-                onEditBudget={handleEditBudget}
-                onAddBudget={handleAddBudgetForCategory}
-              />
-            ))
-          ) : !loading ? (
-            <View style={styles.emptyContainer}>
-              <MaterialIcons name="account-balance-wallet" size={48} color={colors.outline} />
-              <Text style={styles.emptyText}>No budgets found</Text>
-              <Text style={styles.emptySubText}>
-                Create your first budget to start tracking spending.
-              </Text>
+            <View style={styles.groups}>
+              {summary?.groups && summary.groups.length > 0 ? (
+                summary.groups.map((g) => (
+                  <BudgetGroup
+                    key={g.id}
+                    group={g}
+                    onEditBudget={handleEditBudget}
+                    onAddBudget={handleAddBudgetForCategory}
+                  />
+                ))
+              ) : !loading ? (
+                <View style={styles.emptyContainer}>
+                  <MaterialIcons name="account-balance-wallet" size={48} color={colors.outline} />
+                  <Text style={styles.emptyText}>No budgets found</Text>
+                  <Text style={styles.emptySubText}>
+                    Create your first budget to start tracking spending.
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
 
-        <View style={styles.actions}>
-          <Pressable
-            style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}
-            onPress={() => {
-              router.push({ pathname: '/(app)/budgets/add-category' } as any);
-            }}
-          >
-            <MaterialIcons name="add" size={20} color={colors.primary} />
-            <Text style={[styles.btnText, { color: colors.onSurface }]}>Add Category</Text>
-          </Pressable>
+            <View style={styles.actions}>
+              <Pressable
+                style={({ pressed }) => [styles.btn, styles.btnSecondary, pressed && styles.pressed]}
+                onPress={() => {
+                  router.push({ pathname: '/(app)/budgets/add-category' } as any);
+                }}
+              >
+                <MaterialIcons name="add" size={20} color={colors.primary} />
+                <Text style={[styles.btnText, { color: colors.onSurface }]}>Add Category</Text>
+              </Pressable>
 
-          <Pressable
-            style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}
-            onPress={handleOpenAddBudget}
-          >
-            <MaterialIcons name="add" size={20} color={colors.onPrimaryContainer} />
-            <Text style={[styles.btnText, { color: colors.onPrimaryContainer }]}>Add Budget</Text>
-          </Pressable>
-        </View>
+              <Pressable
+                style={({ pressed }) => [styles.btn, styles.btnPrimary, pressed && styles.pressed]}
+                onPress={handleOpenAddBudget}
+              >
+                <MaterialIcons name="add" size={20} color={colors.onPrimaryContainer} />
+                <Text style={[styles.btnText, { color: colors.onPrimaryContainer }]}>Add Budget</Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        )}
       </ScrollView>
 
       {/* Add / Edit Budget Modal */}
