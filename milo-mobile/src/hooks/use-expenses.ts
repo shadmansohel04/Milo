@@ -4,7 +4,6 @@ import {
   deleteExpense,
   getExpenses,
   updateExpense,
-  type ExpenseFeedItem,
 } from '@/services/expenses-api';
 import type { ExpensePayload } from '@/components/expenses/types';
 
