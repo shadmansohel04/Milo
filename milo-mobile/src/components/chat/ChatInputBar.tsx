@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Pressable,
   Platform,
+  Keyboard,
 } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -20,6 +21,7 @@ import theme, { colors, spacing, typography } from '@/constants/theme';
 interface ChatInputBarProps {
   onSend: (text: string) => void;
   disabled?: boolean;
+  onFocus?: () => void;
 }
 
 const STATIC_PLACEHOLDER = 'Ask Milo anything...';
@@ -28,13 +30,30 @@ const STATIC_PLACEHOLDER = 'Ask Milo anything...';
 const BORDER_ACTIVE = theme.withAlpha(colors.primary, 0.7);
 const BORDER_INACTIVE = theme.withAlpha(colors.outlineVariant, 0.4);
 
-export default function ChatInputBar({ onSend, disabled }: ChatInputBarProps) {
+export default function ChatInputBar({ onSend, disabled, onFocus }: ChatInputBarProps) {
   const [text, setText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const insets = useSafeAreaInsets();
 
   const sendButtonScale = useSharedValue(1);
   const focusBorderProgress = useSharedValue(0);
+
+  // Track keyboard visibility so we eliminate padding between the input and keyboard
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setIsKeyboardVisible(true),
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setIsKeyboardVisible(false),
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const canSend = text.trim().length > 0 && !disabled;
 
@@ -63,12 +82,15 @@ export default function ChatInputBar({ onSend, disabled }: ChatInputBarProps) {
     };
   });
 
+  // When keyboard is visible, remove extra insets so it sits flush without gap
+  const bottomPadding = isKeyboardVisible ? 2 : Math.max(insets.bottom, spacing.xs);
+
   return (
     <View
       style={[
         styles.wrapper,
         {
-          paddingBottom: Math.max(insets.bottom, spacing.xs) + 4,
+          paddingBottom: bottomPadding,
         },
       ]}
     >
@@ -81,7 +103,10 @@ export default function ChatInputBar({ onSend, disabled }: ChatInputBarProps) {
           placeholderTextColor={colors.onSurfaceVariant}
           value={text}
           onChangeText={setText}
-          onFocus={() => setIsFocused(true)}
+          onFocus={() => {
+            setIsFocused(true);
+            onFocus?.();
+          }}
           onBlur={() => setIsFocused(false)}
           multiline
           maxLength={1000}
@@ -117,17 +142,17 @@ const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: 'transparent',
     paddingHorizontal: spacing.margin,
-    paddingTop: spacing.xs,
+    paddingTop: 4,
   },
   floatingDock: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     backgroundColor: theme.withAlpha(colors.surfaceContainerHigh, 0.95),
     borderRadius: 26,
     borderWidth: 1.2,
     borderColor: theme.withAlpha(colors.outlineVariant, 0.4),
     paddingHorizontal: 14,
-    paddingVertical: Platform.OS === 'ios' ? 7 : 4,
+    paddingVertical: Platform.OS === 'ios' ? 4 : 2,
     minHeight: 48,
     maxHeight: 120,
     gap: spacing.sm,
@@ -140,12 +165,15 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     ...typography.bodyMd,
+    lineHeight: undefined,
     color: colors.onSurface,
-    paddingTop: Platform.OS === 'ios' ? 6 : 8,
-    paddingBottom: Platform.OS === 'ios' ? 6 : 8,
+    paddingTop: 10,
+    paddingBottom: 10,
     minHeight: 34,
     maxHeight: 100,
     fontSize: 14.5,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   sendButton: {
     width: 34,

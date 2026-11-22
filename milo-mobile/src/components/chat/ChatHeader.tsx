@@ -34,31 +34,33 @@ export default function ChatHeader({ onClearChat, messageCount }: ChatHeaderProp
     );
   };
 
-  // On an empty chat, the Milo logo is prominently centered on the page,
-  // so we keep the top header completely clean to remove redundant icons/titles.
-  if (messageCount === 0) {
-    return <View style={{ height: insets.top + spacing.xs }} />;
-  }
+  const isActive = messageCount > 0;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.xs }]}>
       <View style={styles.content}>
-        {/* Clean, un-cluttered header during active chat */}
-        <View style={styles.leftSection}>
-          <MiloOrb size={28} state="idle" />
-          <Text style={styles.nameText}>Milo</Text>
-        </View>
+        {/* Left Section: identity appears seamlessly during active conversation */}
+        {isActive ? (
+          <View style={styles.leftSection}>
+            <MiloOrb size={24} state="idle" />
+            <Text style={styles.nameText}>Milo</Text>
+          </View>
+        ) : (
+          <View style={styles.leftSection} />
+        )}
 
-        {/* Minimal Glass New Chat Action */}
-        <Pressable
-          accessibilityLabel="Start new chat conversation"
-          accessibilityRole="button"
-          onPress={handleClearPress}
-          style={({ pressed }) => [styles.newChatButton, pressed && styles.buttonPressed]}
-        >
-          <Ionicons name="refresh-outline" size={15} color={colors.onSurfaceVariant} />
-          <Text style={styles.newChatText}>New</Text>
-        </Pressable>
+        {/* Right Section: New chat action button */}
+        {isActive && (
+          <Pressable
+            accessibilityLabel="Start new chat conversation"
+            accessibilityRole="button"
+            onPress={handleClearPress}
+            style={({ pressed }) => [styles.newChatButton, pressed && styles.buttonPressed]}
+          >
+            <Ionicons name="refresh-outline" size={15} color={colors.onSurfaceVariant} />
+            <Text style={styles.newChatText}>New</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );

@@ -16,7 +16,6 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import theme, { colors, spacing, borderRadius, typography } from '@/constants/theme';
 import MarkdownText from './MarkdownText';
-import MiloOrb from './MiloOrb';
 import type { ChatMessage, ChatAction } from './types';
 
 interface ChatMessageBubbleProps {
@@ -151,8 +150,8 @@ export default function ChatMessageBubble({
       entering={FadeInUp.springify().damping(16).mass(0.7)}
       style={styles.assistantContainer}
     >
-      <View style={styles.orbWrapper}>
-        <MiloOrb size={28} state={isThinking ? 'thinking' : 'idle'} />
+      <View style={styles.assistantAvatar}>
+        <Ionicons name="sparkles" size={13} color={colors.primary} />
       </View>
 
       <View style={styles.assistantContent}>
@@ -201,20 +200,22 @@ const styles = StyleSheet.create({
   },
   userBubble: {
     maxWidth: '82%',
-    backgroundColor: colors.primaryContainer,
-    borderRadius: 20,
+    backgroundColor: '#073b2b',
+    borderWidth: 1,
+    borderColor: 'rgba(78, 222, 163, 0.22)',
+    borderRadius: 18,
     borderBottomRightRadius: 4,
     paddingHorizontal: 15,
     paddingVertical: 10,
-    shadowColor: colors.primaryContainer,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.22,
-    shadowRadius: 5,
-    elevation: 3,
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
   },
   userText: {
     ...typography.bodyMd,
-    color: colors.onBrand,
+    color: '#e0e3e8',
     lineHeight: 21,
     fontSize: 14.5,
   },
@@ -249,12 +250,20 @@ const styles = StyleSheet.create({
   assistantContainer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.sm,
+    gap: spacing.sm + 2,
     marginVertical: spacing.xs,
     paddingHorizontal: spacing.margin,
   },
-  orbWrapper: {
-    marginTop: 2,
+  assistantAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: theme.withAlpha(colors.primary, 0.14),
+    borderWidth: 1,
+    borderColor: theme.withAlpha(colors.primary, 0.3),
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 4,
   },
   assistantContent: {
     flex: 1,
@@ -262,9 +271,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   assistantBubble: {
-    backgroundColor: theme.withAlpha(colors.surfaceContainerHigh, 0.85),
-    borderRadius: 20,
+    backgroundColor: theme.withAlpha(colors.surfaceContainerHigh, 0.82),
+    borderRadius: 18,
     borderTopLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.3),
     paddingHorizontal: 15,
     paddingVertical: 11,
     shadowColor: '#000',

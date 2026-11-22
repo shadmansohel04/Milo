@@ -5,6 +5,7 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Keyboard,
 } from 'react-native';
 import { spacing } from '@/constants/theme';
 import ChatAmbientBackground from '@/components/chat/ChatAmbientBackground';
@@ -27,10 +28,35 @@ export default function MiloChatScreen() {
 
   const flatListRef = useRef<FlatList<ChatMessage>>(null);
 
+  const scrollToBottom = (animated = true) => {
+    flatListRef.current?.scrollToEnd({ animated });
+  };
+
+  const handleInputFocus = () => {
+    // Snap immediately and track keyboard presentation animation
+    scrollToBottom(true);
+    setTimeout(() => scrollToBottom(true), 80);
+    setTimeout(() => scrollToBottom(true), 250);
+  };
+
+  // Keyboard show listener to track visibility and snap conversation
+  useEffect(() => {
+    const sub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 150);
+      },
+    );
+    return () => sub.remove();
+  }, []);
+
   useEffect(() => {
     if (messages.length > 0) {
       const timer = setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
+        scrollToBottom(true);
       }, 100);
       return () => clearTimeout(timer);
     }
@@ -43,6 +69,7 @@ export default function MiloChatScreen() {
       {/* Living Animated Ambient Gradient Background */}
       <ChatAmbientBackground />
 
+      {/* Steady, permanent header with zero layout shifts */}
       <ChatHeader onClearChat={clearMessages} messageCount={messages.length} />
 
       <KeyboardAvoidingView
@@ -50,39 +77,32 @@ export default function MiloChatScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
-        {isEmpty ? (
-          /* Empty Chat: Milo Logo centered with changing text box and examples on the page (Gemini style) */
-          <FlatList
-            data={[]}
-            renderItem={() => null}
-            ListEmptyComponent={<ChatWelcome onSelectPrompt={sendMessage} />}
-            contentContainerStyle={styles.emptyScroll}
-            keyboardShouldPersistTaps="handled"
-          />
-        ) : (
-          /* Active Chat: Conversational Feed */
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={(item) => item.id}
-            renderItem={({ item }) => (
-              <ChatMessageBubble
-                message={item}
-                onRetry={retryMessage}
-                onSelectAction={handleAction}
-              />
-            )}
-            ListFooterComponent={null}
-            contentContainerStyle={styles.listContent}
-            keyboardShouldPersistTaps="handled"
-            onContentSizeChange={() => {
-              flatListRef.current?.scrollToEnd({ animated: true });
-            }}
-          />
-        )}
+        {/* Unified, continuous FlatList that never unmounts */}
+        <FlatList
+          ref={flatListRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <ChatMessageBubble
+              message={item}
+              onRetry={retryMessage}
+              onSelectAction={handleAction}
+            />
+          )}
+          ListEmptyComponent={<ChatWelcome onSelectPrompt={sendMessage} />}
+          contentContainerStyle={isEmpty ? styles.emptyScroll : styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={() => {
+            if (!isEmpty) scrollToBottom(true);
+          }}
+        />
 
-        {/* Floating bottom input dock appears only during active conversation */}
-        {!isEmpty && <ChatInputBar onSend={sendMessage} disabled={isGenerating} />}
+        {/* Floating bottom input dock is permanently anchored at the bottom */}
+        <ChatInputBar
+          onSend={sendMessage}
+          disabled={isGenerating}
+          onFocus={handleInputFocus}
+        />
       </KeyboardAvoidingView>
     </View>
   );
