@@ -4,10 +4,6 @@ export interface VoiceVadConfig {
   minSpeechDurationMs: number;
   silenceDurationMs: number;
   maxUtteranceDurationMs: number;
-  bargeInGraceMs: number;
-  bargeInInstantThresholdDb: number;
-  bargeInSustainedThresholdDb: number;
-  bargeInSustainedTicks: number;
   thinkingTimeoutMs: number;
 }
 
@@ -18,27 +14,26 @@ export const DEFAULT_VAD_CONFIG: VoiceVadConfig = {
   silenceThresholdDb: -33,
   // Minimum sustained speech to confirm intentional utterance (filters clicks/coughs).
   minSpeechDurationMs: 200,
-  // Silence pause duration before auto-sending user speech (800ms feels snappy).
+  // Silence pause duration before auto-sending user speech (800ms feels snappy and natural).
   silenceDurationMs: 800,
   // Maximum single utterance before auto-sending.
-  maxUtteranceDurationMs: 12000,
-  // 600ms grace period after Milo begins speaking before barge-in activates.
-  bargeInGraceMs: 600,
-  // Barge-in: human speaking close to mic produces > -15 dB. Speaker bleed (-22 dB) is rejected.
-  bargeInInstantThresholdDb: -11,
-  bargeInSustainedThresholdDb: -15,
-  bargeInSustainedTicks: 2,
+  maxUtteranceDurationMs: 15000,
+  // Safety timeout in thinking state.
   thinkingTimeoutMs: 15000,
 };
 
 export type VadActionType =
   | 'none'
   | 'auto_send'
-  | 'barge_in'
   | 'thinking_timeout'
   | 'speech_start'
   | 'speech_stop';
 
+/**
+ * Pure VAD state machine for automatic turn-taking:
+ * Detects when user starts speaking, tracks silence duration when user pauses,
+ * and signals auto_send without requiring manual button presses.
+ */
 export class VoiceVadController {
   public config: VoiceVadConfig;
 
@@ -48,8 +43,6 @@ export class VoiceVadController {
 
   private firstSpeechTime = 0;
   private lastSpeechTime = 0;
-
-  private consecutiveBargeInTicks = 0;
   private thinkingStartTime = 0;
 
   constructor(config: Partial<VoiceVadConfig> = {}) {
@@ -61,7 +54,6 @@ export class VoiceVadController {
     this.isSpeaking = false;
     this.firstSpeechTime = 0;
     this.lastSpeechTime = 0;
-    this.consecutiveBargeInTicks = 0;
     this.thinkingStartTime = 0;
   }
 
@@ -72,8 +64,7 @@ export class VoiceVadController {
   public processTick(
     now: number,
     voiceState: string,
-    meteringDb: number,
-    playbackStartTime = 0
+    meteringDb: number
   ): VadActionType[] {
     const actions: VadActionType[] = [];
 
@@ -90,32 +81,7 @@ export class VoiceVadController {
     }
     this.thinkingStartTime = 0;
 
-    // 2. Barge-in during Milo's playback
-    if (voiceState === 'speaking') {
-      const elapsedPlayback = now - playbackStartTime;
-      if (elapsedPlayback > this.config.bargeInGraceMs) {
-        // High threshold ensures speaker feedback (-25 dB to -20 dB) is ignored,
-        // while human speaking near the mic (-15 dB to -8 dB) interrupts cleanly!
-        if (
-          meteringDb > this.config.bargeInInstantThresholdDb ||
-          (meteringDb > this.config.bargeInSustainedThresholdDb &&
-            ++this.consecutiveBargeInTicks >= this.config.bargeInSustainedTicks)
-        ) {
-          this.consecutiveBargeInTicks = 0;
-          this.reset();
-          actions.push('barge_in');
-          return actions;
-        }
-      }
-      if (meteringDb <= this.config.bargeInSustainedThresholdDb) {
-        this.consecutiveBargeInTicks = 0;
-      }
-      return actions;
-    }
-
-    this.consecutiveBargeInTicks = 0;
-
-    // 3. User speech & silence detection during listening
+    // 2. User speech & silence detection during listening
     if (voiceState === 'listening') {
       // Dynamic noise floor tracking when user is not speaking
       if (!this.hasSpoken && meteringDb < -32) {

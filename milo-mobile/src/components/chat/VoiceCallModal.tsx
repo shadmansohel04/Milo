@@ -43,7 +43,7 @@ const LOG_PREFIX = '[VoiceModal]';
 
 /**
  * Creates a fresh native AudioRecorder instance for each utterance.
- * expo-audio native recorders can't be re-used after stop().
+ * Native recorders finalize on stop() and cannot be re-used.
  */
 function createFreshRecorder() {
   try {
@@ -64,9 +64,7 @@ function createFreshRecorder() {
         ? { ...commonOptions, ...options.ios }
         : { ...commonOptions, ...options.android };
 
-    const recorder = new AudioModule.AudioRecorder(platformOptions);
-    console.log(LOG_PREFIX, 'Created fresh AudioRecorder');
-    return recorder;
+    return new AudioModule.AudioRecorder(platformOptions);
   } catch (e) {
     console.warn(LOG_PREFIX, 'Failed to create AudioRecorder:', e);
     return null;
@@ -83,16 +81,14 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
   const playerRef = useRef<AudioPlayer | null>(null);
   const activeRecorderRef = useRef<any>(null);
 
-  // VAD Controller managing dual-threshold hysteresis, noise floor & barge-in
+  // Pure VAD Controller for automatic turn-taking (speech onset & silence auto-send)
   const vadRef = useRef(new VoiceVadController());
 
-  // Refs for tracking mutable state without stale closures
+  // Mutable state refs to avoid stale closures in effects and intervals
   const stateRef = useRef<VoiceState>('connecting');
-  const playbackStartTimeRef = useRef(0);
   const isStartingRecorderRef = useRef(false);
   const isSendingRef = useRef(false);
 
-  // Keep stateRef always in sync
   const updateState = useCallback((newState: VoiceState) => {
     stateRef.current = newState;
     setVoiceState(newState);
@@ -107,10 +103,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
   // ─── startRecording ───────────────────────────────────────────────
   const startRecording = useCallback(async () => {
-    if (isStartingRecorderRef.current) {
-      console.log(LOG_PREFIX, 'startRecording skipped (already starting)');
-      return;
-    }
+    if (isStartingRecorderRef.current) return;
     isStartingRecorderRef.current = true;
 
     try {
@@ -132,18 +125,18 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         return;
       }
 
-      // 3. Configure audio session for simultaneous playback + recording
+      // 3. Configure audio session for recording & speaker playback
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
         shouldRouteThroughEarpiece: false,
       });
 
-      // 4. Reset VAD speech tracking
+      // 4. Reset speech tracking
       vadRef.current.reset();
       setIsUserSpeaking(false);
 
-      // 5. Instantiate and start fresh recorder
+      // 5. Instantiate fresh recorder for this utterance
       const recorder = createFreshRecorder();
       if (!recorder) {
         updateState('listening');
@@ -154,15 +147,11 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       await recorder.prepareToRecordAsync();
       recorder.record();
 
-      if (stateRef.current !== 'speaking') {
-        updateState('listening');
-      }
-      console.log(LOG_PREFIX, 'Recorder started successfully.');
+      updateState('listening');
+      console.log(LOG_PREFIX, 'Recorder active and listening for speech.');
     } catch (err) {
       console.warn(LOG_PREFIX, 'Error starting audio recording:', err);
-      if (stateRef.current !== 'speaking') {
-        updateState('listening');
-      }
+      updateState('listening');
     } finally {
       isStartingRecorderRef.current = false;
     }
@@ -170,16 +159,12 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
   // ─── stopAndSendRecording ─────────────────────────────────────────
   const stopAndSendRecording = useCallback(async () => {
-    if (isSendingRef.current) {
-      console.log(LOG_PREFIX, 'stopAndSendRecording skipped (already sending)');
-      return;
-    }
+    if (isSendingRef.current) return;
     isSendingRef.current = true;
 
     try {
       const recorder = activeRecorderRef.current;
       if (!recorder) {
-        console.warn(LOG_PREFIX, 'stopAndSendRecording: no active recorder');
         isSendingRef.current = false;
         return;
       }
@@ -187,23 +172,18 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       setIsUserSpeaking(false);
       updateState('thinking');
 
-      console.log(LOG_PREFIX, 'Stopping recorder to finalize file...');
       await recorder.stop();
       const uri = recorder.uri;
       activeRecorderRef.current = null;
-      console.log(LOG_PREFIX, 'Recorder stopped. URI:', uri);
-
-      // Reset VAD state for next turn
       vadRef.current.reset();
 
       if (uri && sessionRef.current) {
-        console.log(LOG_PREFIX, 'Reading audio file for base64 transmission...');
+        console.log(LOG_PREFIX, 'Sending speech recording to Milo...');
         const response = await fetch(uri);
         const blob = await response.blob();
-        console.log(LOG_PREFIX, 'Audio blob size:', blob.size, 'bytes');
 
         if (blob.size < 500) {
-          console.warn(LOG_PREFIX, 'Audio file too small, likely silence. Skipping send.');
+          console.warn(LOG_PREFIX, 'Recording too short/silent. Resuming listening.');
           updateState('listening');
           startRecording();
           isSendingRef.current = false;
@@ -216,36 +196,30 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
           if (res) {
             const base64Data = res.includes(',') ? res.split(',')[1] : res;
             if (base64Data && sessionRef.current) {
-              console.log(LOG_PREFIX, 'Sending audio base64 (',
-                Math.round(base64Data.length / 1024), 'KB) to Milo server...');
               sessionRef.current.sendAudioBase64(base64Data);
             } else {
-              console.warn(LOG_PREFIX, 'No base64 data or session lost');
               updateState('listening');
               startRecording();
             }
           } else {
-            console.warn(LOG_PREFIX, 'FileReader produced no result');
             updateState('listening');
             startRecording();
           }
           isSendingRef.current = false;
         };
         reader.onerror = () => {
-          console.warn(LOG_PREFIX, 'FileReader error:', reader.error);
           updateState('listening');
           startRecording();
           isSendingRef.current = false;
         };
         reader.readAsDataURL(blob);
       } else {
-        console.warn(LOG_PREFIX, 'No URI or no session for sending');
         updateState('listening');
         startRecording();
         isSendingRef.current = false;
       }
     } catch (err) {
-      console.warn(LOG_PREFIX, 'Error in stopAndSendRecording:', err);
+      console.warn(LOG_PREFIX, 'Error stopping recording:', err);
       updateState('listening');
       startRecording();
       isSendingRef.current = false;
@@ -255,9 +229,9 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
   // ─── playAudio ────────────────────────────────────────────────────
   const playAudio = useCallback(async (url: string) => {
     try {
-      console.log(LOG_PREFIX, 'playAudio called with URL:', url);
+      console.log(LOG_PREFIX, 'Milo speaking:', url);
 
-      // 1. Clean up old recorder
+      // Clean up previous recorder before playback (no recording while Milo speaks)
       if (activeRecorderRef.current) {
         try {
           if (activeRecorderRef.current.isRecording) {
@@ -267,27 +241,25 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         activeRecorderRef.current = null;
       }
 
-      // 2. Clean up old player
+      // Clean up previous player
       if (playerRef.current) {
         playerRef.current.pause();
         playerRef.current.remove();
         playerRef.current = null;
       }
 
-      // 3. Configure audio session
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
         shouldRouteThroughEarpiece: false,
       });
 
-      // 4. Create player and start playback
-      playbackStartTimeRef.current = Date.now();
       const player = createAudioPlayer(url);
       playerRef.current = player;
       updateState('speaking');
       vadRef.current.reset();
 
+      // When Milo finishes speaking, automatically start listening for user's turn
       player.addListener('playbackStatusUpdate', (status) => {
         const isFinished =
           status.didJustFinish ||
@@ -297,7 +269,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             status.currentTime >= status.duration - 0.25);
 
         if (isFinished) {
-          console.log(LOG_PREFIX, 'Player finished. Starting recorder for user turn.');
+          console.log(LOG_PREFIX, 'Milo finished speaking. Transitioning to listening.');
           player.remove();
           playerRef.current = null;
           updateState('listening');
@@ -306,23 +278,6 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       });
 
       player.play();
-      console.log(LOG_PREFIX, 'Player playing Milo speech');
-
-      // 5. Start fresh recorder in parallel for barge-in detection during playback
-      setTimeout(async () => {
-        try {
-          if (stateRef.current !== 'speaking') return;
-          const recorder = createFreshRecorder();
-          if (recorder) {
-            activeRecorderRef.current = recorder;
-            await recorder.prepareToRecordAsync();
-            recorder.record();
-            console.log(LOG_PREFIX, 'Barge-in recorder running during playback');
-          }
-        } catch (e) {
-          console.warn(LOG_PREFIX, 'Failed to start barge-in recorder:', e);
-        }
-      }, 150);
     } catch (err) {
       console.warn(LOG_PREFIX, 'Failed to play audio:', err);
       updateState('listening');
@@ -330,9 +285,9 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     }
   }, [updateState, startRecording]);
 
-  // ─── handleInterrupt (Barge-in) ──────────────────────────────────
+  // ─── Button-Based Interruption ────────────────────────────────────
   const handleInterrupt = useCallback(() => {
-    console.log(LOG_PREFIX, 'handleInterrupt called — cutting off Milo playback');
+    console.log(LOG_PREFIX, 'Button interrupt triggered — stopping Milo playback.');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (playerRef.current) {
       playerRef.current.pause();
@@ -341,22 +296,18 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     }
     sessionRef.current?.interrupt();
     updateState('listening');
-
-    // Reset VAD state so user's new question is tracked freshly
     vadRef.current.reset();
-    setIsUserSpeaking(true);
-
-    // Start a clean recorder immediately for the user's interrupted query
     startRecording();
   }, [updateState, startRecording]);
 
   const handleOrbPress = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const currentState = stateRef.current;
-    console.log(LOG_PREFIX, 'Orb pressed in state:', currentState);
     if (currentState === 'speaking') {
+      // Tap to interrupt Milo
       handleInterrupt();
     } else if (currentState === 'listening') {
+      // Manual tap to send if user doesn't want to wait for 800ms silence
       if (vadRef.current.hasSpoken || vadRef.current.isSpeaking) {
         await stopAndSendRecording();
       } else {
@@ -384,35 +335,18 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     onClose();
   }, [onClose]);
 
-  // ─── HIGH-FREQUENCY METERING & VAD WATCHDOG (100ms) ───────────────
+  // ─── Watchdog Interval (100ms) ────────────────────────────────────
+  // Tracks user speech and silence during listening, and monitors playback completion
   useEffect(() => {
     if (!visible) return;
-
-    let tickCount = 0;
 
     const interval = setInterval(() => {
       const now = Date.now();
       const state = stateRef.current;
-      tickCount++;
-
-      // Periodic diagnostic logging every 5s
-      if (tickCount % 50 === 0) {
-        const rec = activeRecorderRef.current;
-        let recStatus = 'null';
-        if (rec) {
-          try {
-            const s = rec.getStatus();
-            recStatus = `isRec=${s?.isRecording}, dB=${s?.metering?.toFixed(1) ?? 'N/A'}`;
-          } catch {
-            recStatus = 'getStatus() threw';
-          }
-        }
-        console.log(LOG_PREFIX, `[DIAG ${tickCount}] state=${state}, rec=${recStatus}, floor=${vadRef.current.ambientNoiseFloor.toFixed(1)}, isSending=${isSendingRef.current}`);
-      }
 
       if (state === 'idle' || state === 'connecting' || state === 'error') return;
 
-      // Check if Milo player finished playing (backup for event listener)
+      // When speaking: monitor player status as a fallback
       if (state === 'speaking' && playerRef.current) {
         try {
           const pStatus = playerRef.current.currentStatus;
@@ -424,7 +358,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
                 pStatus.duration > 0 &&
                 pStatus.currentTime >= pStatus.duration - 0.2))
           ) {
-            console.log(LOG_PREFIX, 'Player finished (poll). Starting recorder for user turn.');
+            console.log(LOG_PREFIX, 'Player finished (poll fallback). Starting listening.');
             playerRef.current.remove();
             playerRef.current = null;
             updateState('listening');
@@ -432,16 +366,16 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             return;
           }
         } catch {}
+        return;
       }
 
-      // Auto-start recorder if in listening state but none is active
+      // When listening: ensure recorder is active
       if (state === 'listening' && !activeRecorderRef.current && !isStartingRecorderRef.current && !isSendingRef.current) {
-        console.log(LOG_PREFIX, 'No recorder in listening state — starting one.');
         startRecording();
         return;
       }
 
-      // Read native recorder metering
+      // Read microphone metering
       const recorder = activeRecorderRef.current;
       if (!recorder) return;
 
@@ -455,45 +389,32 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
       const metering = typeof status.metering === 'number' ? status.metering : -160;
 
-      // Process VAD State Machine
-      const actions = vadRef.current.processTick(
-        now,
-        state,
-        metering,
-        playbackStartTimeRef.current
-      );
-
-      // Handle VAD Actions:
-      if (actions.includes('barge_in')) {
-        console.log(LOG_PREFIX, 'BARGE-IN triggered by human voice! dB:', metering.toFixed(1));
-        handleInterrupt();
-        return;
-      }
+      // Process VAD: detect speech and silence duration
+      const actions = vadRef.current.processTick(now, state, metering);
 
       if (actions.includes('speech_start')) {
-        console.log(LOG_PREFIX, 'Speech started! dB:', metering.toFixed(1));
         setIsUserSpeaking(true);
       }
 
       if (actions.includes('speech_stop')) {
-        console.log(LOG_PREFIX, 'Speech paused/stopped. Waiting for silence...');
         setIsUserSpeaking(false);
       }
 
+      // When user finishes speaking and pauses, automatically stop and send!
       if (actions.includes('auto_send')) {
-        console.log(LOG_PREFIX, 'Natural silence reached. Auto-sending recording without click!');
+        console.log(LOG_PREFIX, 'Silence detected after speech. Auto-sending turn!');
         stopAndSendRecording();
         return;
       }
 
       if (actions.includes('thinking_timeout')) {
-        console.warn(LOG_PREFIX, 'Thinking timed out (15s). Returning to listening.');
+        console.warn(LOG_PREFIX, 'Thinking timeout reached. Returning to listening.');
         updateState('listening');
         startRecording();
         return;
       }
 
-      // Dynamic orb pulse while user is actively speaking
+      // Visual feedback: dynamic pulse while user is actively speaking
       if (state === 'listening' && vadRef.current.isSpeaking) {
         const normalized = Math.min(Math.max((metering + 35) / 25, 0), 1);
         orbScale.value = withTiming(1.0 + normalized * 0.35, { duration: 90 });
@@ -501,7 +422,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     }, 100);
 
     return () => clearInterval(interval);
-  }, [visible, updateState, startRecording, stopAndSendRecording, handleInterrupt, orbScale]);
+  }, [visible, updateState, startRecording, stopAndSendRecording, orbScale]);
 
   // ─── WebSocket session lifecycle ──────────────────────────────────
   useEffect(() => {
@@ -531,14 +452,12 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
     const session = new VoiceSession({
       onStateChange: (state) => {
-        console.log(LOG_PREFIX, 'WS onStateChange →', state);
         updateState(state);
         if (state === 'listening' && !activeRecorderRef.current && !isStartingRecorderRef.current && !isSendingRef.current) {
           startRecording();
         }
       },
       onTranscript: (t) => {
-        console.log(LOG_PREFIX, 'WS transcript:', t.speaker, t.text);
         setLatestTranscript(t);
         setPartialText('');
       },
@@ -546,7 +465,6 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         setPartialText(text);
       },
       onAudioResponse: (audio) => {
-        console.log(LOG_PREFIX, 'WS audio response received:', audio.audioUrl);
         playAudio(audio.audioUrl);
       },
       onError: (err) => {
@@ -556,7 +474,6 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
     sessionRef.current = session;
     session.start(mode);
-    console.log(LOG_PREFIX, 'Session started in mode:', mode);
 
     return () => {
       if (playerRef.current) {
@@ -647,10 +564,10 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       case 'thinking':
         return 'Milo is thinking...';
       case 'speaking':
-        return 'Milo is speaking (speak to interrupt)';
+        return 'Milo is speaking...';
       case 'listening':
         if (isUserSpeaking) {
-          return 'Hearing you... (pause when done)';
+          return 'Hearing you... (pause to send)';
         }
         if (vadRef.current.hasSpoken) {
           return 'Processing your speech...';
@@ -714,11 +631,11 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             {/* Status Label */}
             <Text style={styles.statusLabel}>{getStatusText()}</Text>
 
-            {/* Action pill */}
+            {/* Action pill: Tap to interrupt while Milo speaks, or status while listening */}
             {voiceState === 'speaking' && (
               <Pressable onPress={handleInterrupt} style={styles.actionPill}>
                 <MaterialIcons name="stop" size={18} color="#FFFFFF" />
-                <Text style={styles.actionPillText}>Speak or tap to interrupt</Text>
+                <Text style={styles.actionPillText}>Tap to interrupt</Text>
               </Pressable>
             )}
 

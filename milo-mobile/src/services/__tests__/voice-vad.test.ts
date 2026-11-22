@@ -10,10 +10,6 @@ describe('VoiceVadController', () => {
       silenceThresholdDb: -33,
       minSpeechDurationMs: 200,
       silenceDurationMs: 800,
-      bargeInGraceMs: 600,
-      bargeInInstantThresholdDb: -11,
-      bargeInSustainedThresholdDb: -15,
-      bargeInSustainedTicks: 2,
     });
   });
 
@@ -72,7 +68,7 @@ describe('VoiceVadController', () => {
       t += 100;
       const actions = vad.processTick(t, 'listening', -36);
       expect(actions).toContain('auto_send');
-      // State should be reset for next turn
+      // State is reset for next turn
       expect(vad.hasSpoken).toBe(false);
     });
 
@@ -88,50 +84,15 @@ describe('VoiceVadController', () => {
         expect(actions).not.toContain('auto_send');
       }
     });
-  });
 
-  describe('Barge-In Interruption Detection', () => {
-    it('does not barge in on phone speaker feedback (-22 dB)', () => {
-      const playbackStart = 1000;
-      let t = playbackStart + 700; // past grace period
+    it('triggers auto_send if maxUtteranceDuration is reached', () => {
+      let t = 1000;
+      vad.processTick(t, 'listening', -20);
 
-      // Milo speaking through speakerphone reaches mic at -22 dB
-      for (let i = 0; i < 20; i++) {
-        t += 100;
-        const actions = vad.processTick(t, 'speaking', -22, playbackStart);
-        // Must NOT trigger barge-in!
-        expect(actions).not.toContain('barge_in');
-      }
-    });
-
-    it('does not barge in during initial 600ms grace period even if loud', () => {
-      const playbackStart = 1000;
-      let t = playbackStart + 300; // 300ms into playback (< 600ms grace)
-
-      const actions = vad.processTick(t, 'speaking', -10, playbackStart);
-      expect(actions).not.toContain('barge_in');
-    });
-
-    it('triggers instant barge-in for loud human speech (> -11 dB) after grace period', () => {
-      const playbackStart = 1000;
-      const t = playbackStart + 700; // past grace period
-
-      const actions = vad.processTick(t, 'speaking', -9, playbackStart);
-      expect(actions).toContain('barge_in');
-    });
-
-    it('triggers sustained barge-in for human conversational voice (> -15 dB) for 2 ticks', () => {
-      const playbackStart = 1000;
-      let t = playbackStart + 700;
-
-      // 1st tick at -14 dB
-      let actions = vad.processTick(t, 'speaking', -14, playbackStart);
-      expect(actions).not.toContain('barge_in');
-
-      // 2nd tick at -13 dB
-      t += 100;
-      actions = vad.processTick(t, 'speaking', -13, playbackStart);
-      expect(actions).toContain('barge_in');
+      // User keeps talking for 16 seconds
+      t += 16000;
+      const actions = vad.processTick(t, 'listening', -20);
+      expect(actions).toContain('auto_send');
     });
   });
 
