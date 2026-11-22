@@ -1,12 +1,10 @@
+import type { ChatAction, ChatApiResponse } from '@/services/chat-api';
+
+export type { ChatAction, ChatApiResponse };
+
 export type MessageSender = 'user' | 'milo';
 
 export type MessageStatus = 'sending' | 'sent' | 'error';
-
-export interface ChatAction {
-  label: string;
-  action: 'navigate' | 'send';
-  target: string;
-}
 
 export interface ChatMessage {
   id: string;
@@ -26,7 +24,3 @@ export interface QuickPrompt {
   icon: string;
 }
 
-export interface ChatApiResponse {
-  response: string;
-  actions?: ChatAction[];
-}
