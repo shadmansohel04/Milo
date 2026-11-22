@@ -59,7 +59,6 @@ export default function ChatWelcome({ onSelectPrompt }: ChatWelcomeProps) {
         <MiloOrb
           size={84}
           state="idle"
-          onPress={() => handleExamplePress(EXAMPLES[0].prompt)}
         />
 
         <Animated.View entering={FadeInUp.delay(100).springify().damping(15)} style={styles.textStack}>
