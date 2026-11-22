@@ -1,6 +1,17 @@
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 import { getAccessToken } from '@/context/auth';
-import type { ChatApiResponse, ChatAction } from '@/components/chat/types';
+import { AsyncQueue } from '@/utils/async-queue';
+
+export interface ChatAction {
+  label: string;
+  action: 'navigate' | 'send';
+  target: string;
+}
+
+export interface ChatApiResponse {
+  response: string;
+  actions?: ChatAction[];
+}
 
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -51,68 +62,6 @@ export function createSseParser(onEvent: (ev: ParsedEvent) => void) {
       parser.feed('\n\n');
     },
   };
-}
-
-/**
- * Lightweight FIFO Async Queue to bridge push-based network stream events
- * to an AsyncIterable pull model without memory leaks or race conditions.
- */
-class AsyncQueue<T> {
-  private queue: T[] = [];
-  private waiters: Array<{
-    resolve: (result: IteratorResult<T>) => void;
-    reject: (err: any) => void;
-  }> = [];
-  private error: Error | null = null;
-  private closed = false;
-
-  push(value: T) {
-    if (this.closed) return;
-    const waiter = this.waiters.shift();
-    if (waiter) {
-      waiter.resolve({ value, done: false });
-    } else {
-      this.queue.push(value);
-    }
-  }
-
-  fail(err: Error) {
-    if (this.closed) return;
-    this.closed = true;
-    this.error = err;
-    while (this.waiters.length > 0) {
-      const waiter = this.waiters.shift()!;
-      waiter.reject(err);
-    }
-  }
-
-  close() {
-    if (this.closed) return;
-    this.closed = true;
-    while (this.waiters.length > 0) {
-      const waiter = this.waiters.shift()!;
-      waiter.resolve({ value: undefined as any, done: true });
-    }
-  }
-
-  async next(): Promise<IteratorResult<T>> {
-    if (this.error) {
-      throw this.error;
-    }
-    if (this.queue.length > 0) {
-      return { value: this.queue.shift()!, done: false };
-    }
-    if (this.closed) {
-      return { value: undefined as any, done: true };
-    }
-    return new Promise<IteratorResult<T>>((resolve, reject) => {
-      this.waiters.push({ resolve, reject });
-    });
-  }
-
-  [Symbol.asyncIterator]() {
-    return this;
-  }
 }
 
 function isReactNative(): boolean {
