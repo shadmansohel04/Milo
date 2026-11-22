@@ -12,7 +12,7 @@ The frontend client for Milo, built with **React Native**, **Expo SDK 54+**, and
 
 ## Quick start
 
-From the `ledgerAI-mobile` directory:
+From the `milo-mobile` directory:
 
 1. Install dependencies:
 

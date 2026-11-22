@@ -11,13 +11,13 @@ Milo is structured into three primary sub-projects:
 ```text
 Milo/
 ├── backend-api/          # FastAPI service with PostgreSQL, SQLAlchemy, & Plaid integration
-├── ledgerAI-mobile/      # React Native & Expo mobile client (iOS, Android, Web)
+├── milo-mobile/          # React Native & Expo mobile client (iOS, Android, Web)
 └── conversational-agent/ # Pydantic AI financial advisor (Text CLI & Gemini Live voice)
 ```
 
 | Component | Technology Stack | Key Responsibilities |
 | :--- | :--- | :--- |
-| **Mobile Client** (`ledgerAI-mobile`) | React Native, Expo SDK, Expo Router, TypeScript | Intuitive dashboard, transaction logging, category budgets, and Plaid bank linking. |
+| **Mobile Client** (`milo-mobile`) | React Native, Expo SDK, Expo Router, TypeScript | Intuitive dashboard, transaction logging, category budgets, and Plaid bank linking. |
 | **Backend API** (`backend-api`) | FastAPI, PostgreSQL, SQLAlchemy 2 (async), asyncpg, Plaid SDK | Authentication (JWT/Argon2), combined transaction feeds, category management, monthly budget aggregation, Plaid webhook processing. |
 | **AI Advisor** (`conversational-agent`) | Python, Pydantic AI, Google Gemini (Gemini Flash & Live), PyAudio | Realtime text and voice personal advisor ("Milo") providing spending inquiries and contextual affordability guidance. |
 
@@ -57,11 +57,11 @@ Milo/
 
 ---
 
-### 2. Mobile Application (`ledgerAI-mobile`)
+### 2. Mobile Application (`milo-mobile`)
 
 1. Install Node.js packages:
    ```bash
-   cd ledgerAI-mobile
+   cd milo-mobile
    npm install
    ```
 2. Configure `.env` from `.env.example` with `EXPO_PUBLIC_API_URL` pointing to your running backend.

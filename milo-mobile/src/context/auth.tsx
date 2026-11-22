@@ -81,18 +81,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     authInvalidationListeners.add(onSessionInvalidated);
-    getStoredToken()
-      .then((token) => {
+
+    const initAuth = async () => {
+      try {
+        // One-time session clear to ensure clean entry into the new onboarding flow
+        const hasReset = Platform.OS === 'web'
+          ? (typeof window !== 'undefined' ? window.localStorage.getItem('onboarding_reset_applied') : 'true')
+          : await SecureStore.getItemAsync('onboarding_reset_applied');
+
+        if (!hasReset) {
+          await deleteStoredToken();
+          if (Platform.OS === 'web') {
+            if (typeof window !== 'undefined') window.localStorage.setItem('onboarding_reset_applied', 'true');
+          } else {
+            await SecureStore.setItemAsync('onboarding_reset_applied', 'true');
+          }
+        }
+
+        const token = await getStoredToken();
         if (isMounted && !isInvalidated) {
           setIsLoggedIn(Boolean(token));
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         console.error('Failed to read JWT from storage', error);
         if (isMounted) {
           setAuthError(true);
         }
-      });
+      }
+    };
+
+    void initAuth();
 
     return () => {
       isMounted = false;
