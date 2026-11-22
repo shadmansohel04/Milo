@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.surfaceContainerLow,
     borderWidth: 1,
-    borderColor: 'rgba(60, 74, 66, 0.4)',
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.4),
   },
   chipSelected: {
     backgroundColor: colors.primaryContainer,

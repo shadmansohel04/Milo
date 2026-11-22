@@ -88,7 +88,7 @@ export default function DateField({
           onFocus={() => setFocused(true)}
           onBlur={handleBlur}
           placeholder="YYYY-MM-DD"
-          placeholderTextColor="rgba(134, 148, 138, 0.4)"
+          placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           maxLength={10}
@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.full,
     backgroundColor: colors.surfaceContainerLow,
     borderWidth: 1,
-    borderColor: 'rgba(60, 74, 66, 0.3)',
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.3),
   },
   shortcutPillActive: {
     backgroundColor: colors.primaryContainer,
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 4,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   containerFocused: {
     backgroundColor: colors.surfaceContainer,

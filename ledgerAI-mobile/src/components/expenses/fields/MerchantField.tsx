@@ -50,7 +50,7 @@ export default function MerchantField({
           onBlur={handleBlur}
           maxLength={255}
           placeholder="e.g. Trader Joe's, Target, Uber"
-          placeholderTextColor="rgba(134, 148, 138, 0.4)"
+          placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           returnKeyType="next"
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xl,
     paddingHorizontal: spacing.md,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   containerFocused: {
     backgroundColor: colors.surfaceContainer,

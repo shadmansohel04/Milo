@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   containerFocused: {
     backgroundColor: colors.surfaceContainer,

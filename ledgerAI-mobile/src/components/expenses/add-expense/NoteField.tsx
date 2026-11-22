@@ -50,7 +50,7 @@ export default function NoteField({
           onBlur={handleBlur}
           maxLength={500}
           placeholder="e.g. Weekly grocery run, Coffee with Sarah"
-          placeholderTextColor="rgba(134, 148, 138, 0.4)"
+          placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           returnKeyType="done"
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 4,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   containerFocused: {
     backgroundColor: colors.surfaceContainer,
