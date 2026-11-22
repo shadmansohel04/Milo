@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { lightHaptic, errorHaptic, selectionHaptic } from '../utils/haptics';
+import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 
 interface Props {
   name: string;
@@ -36,6 +37,9 @@ export default function StepIdentity({
   const [nameFocused, setNameFocused] = useState(false);
   const [emailFocused, setEmailFocused] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const isKeyboardVisible = useKeyboardVisible();
+  const isTyping = isKeyboardVisible || nameFocused || emailFocused;
 
   const nameInputRef = useRef<TextInput>(null);
   const emailInputRef = useRef<TextInput>(null);
@@ -76,12 +80,12 @@ export default function StepIdentity({
   };
 
   return (
-    <View style={styles.container}>
-      <Animated.View style={[styles.content, shakeStyle]}>
+    <View style={[styles.container, isTyping && styles.containerTyping]}>
+      <Animated.View style={[styles.content, isTyping && styles.contentTyping, shakeStyle]}>
         {/* Header Hook */}
         <Animated.View entering={FadeInDown.duration(400).springify()}>
           <Text style={styles.title}>Meet Milo.</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, isTyping && styles.subtitleTyping]}>
             Your intelligent personal finance companion.
           </Text>
         </Animated.View>
@@ -168,7 +172,7 @@ export default function StepIdentity({
       </Animated.View>
 
       {/* Bottom Actions */}
-      <View style={styles.bottomSection}>
+      <View style={[styles.bottomSection, isTyping && styles.bottomSectionTyping]}>
         {/* Inline Error Message */}
         {errorMessage && (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
@@ -186,18 +190,21 @@ export default function StepIdentity({
           <Ionicons name="arrow-forward" size={18} color="#003824" />
         </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void selectionHaptic();
-            onSwitchToLogin();
-          }}
-          style={({ pressed }) => [styles.loginLink, pressed && styles.btnPressed]}
-          hitSlop={10}
-        >
-          <Text style={styles.loginLinkText}>
-            Already have an account? <Text style={styles.loginLinkHighlight}>Log in</Text>
-          </Text>
-        </Pressable>
+        {/* Excluded from dynamic keyboard movement when typing */}
+        {!isTyping && (
+          <Pressable
+            onPress={() => {
+              void selectionHaptic();
+              onSwitchToLogin();
+            }}
+            style={({ pressed }) => [styles.loginLink, pressed && styles.btnPressed]}
+            hitSlop={10}
+          >
+            <Text style={styles.loginLinkText}>
+              Already have an account? <Text style={styles.loginLinkHighlight}>Log in</Text>
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -210,8 +217,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 24,
   },
+  containerTyping: {
+    paddingBottom: 10,
+  },
   content: {
     paddingTop: 16,
+  },
+  contentTyping: {
+    paddingTop: 4,
   },
   title: {
     fontSize: 30,
@@ -226,6 +239,9 @@ const styles = StyleSheet.create({
     color: '#bbcabf',
     lineHeight: 22,
     marginBottom: 28,
+  },
+  subtitleTyping: {
+    marginBottom: 12,
   },
   form: {
     gap: 16,
@@ -294,6 +310,9 @@ const styles = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
     width: '100%',
+  },
+  bottomSectionTyping: {
+    gap: 10,
   },
   continueBtn: {
     backgroundColor: '#4edea3',

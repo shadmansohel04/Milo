@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { lightHaptic, errorHaptic, selectionHaptic } from '../utils/haptics';
+import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 
 interface Props {
   name: string;
@@ -41,6 +42,9 @@ export default function StepPassword({
   const [isFocused, setIsFocused] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const passwordInputRef = useRef<TextInput>(null);
+
+  const isKeyboardVisible = useKeyboardVisible();
+  const isTyping = isKeyboardVisible || isFocused;
 
   // Evaluate password strength: 0 = weak, 1 = moderate, 2 = strong
   const strengthInfo = useMemo(() => {
@@ -94,12 +98,12 @@ export default function StepPassword({
     externalError?.toLowerCase().includes('exists');
 
   return (
-    <View style={styles.container}>
-      <Animated.View style={[styles.content, shakeStyle]}>
+    <View style={[styles.container, isTyping && styles.containerTyping]}>
+      <Animated.View style={[styles.content, isTyping && styles.contentTyping, shakeStyle]}>
         {/* Header Hook */}
         <Animated.View entering={FadeInDown.duration(400).springify()}>
           <Text style={styles.title}>Secure your vault, {name || 'there'}.</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, isTyping && styles.subtitleTyping]}>
             Create a password to encrypt your Milo session and secure your data.
           </Text>
         </Animated.View>
@@ -169,7 +173,7 @@ export default function StepPassword({
       </Animated.View>
 
       {/* Bottom CTA */}
-      <View style={styles.bottomSection}>
+      <View style={[styles.bottomSection, isTyping && styles.bottomSectionTyping]}>
         {/* Error Feedback */}
         {activeError && (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
@@ -224,8 +228,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 24,
   },
+  containerTyping: {
+    paddingBottom: 10,
+  },
   content: {
     paddingTop: 16,
+  },
+  contentTyping: {
+    paddingTop: 4,
   },
   title: {
     fontSize: 30,
@@ -240,6 +250,9 @@ const styles = StyleSheet.create({
     color: '#bbcabf',
     lineHeight: 22,
     marginBottom: 28,
+  },
+  subtitleTyping: {
+    marginBottom: 12,
   },
   inputCard: {
     backgroundColor: '#181c20',
@@ -335,6 +348,9 @@ const styles = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
     width: '100%',
+  },
+  bottomSectionTyping: {
+    gap: 10,
   },
   continueBtn: {
     backgroundColor: '#4edea3',

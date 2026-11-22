@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { logIn } from '@/services/auth-api';
 import { useAuth } from '@/context/auth';
 import { lightHaptic, errorHaptic, successHaptic, selectionHaptic } from '../utils/haptics';
+import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 
 interface Props {
   initialEmail?: string;
@@ -34,6 +35,9 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isKeyboardVisible = useKeyboardVisible();
+  const isTyping = isKeyboardVisible || emailFocused || passwordFocused;
 
   const emailInputRef = useRef<TextInput>(null);
   const passwordInputRef = useRef<TextInput>(null);
@@ -79,11 +83,11 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
   };
 
   return (
-    <View style={styles.container}>
-      <Animated.View style={[styles.content, shakeStyle]}>
+    <View style={[styles.container, isTyping && styles.containerTyping]}>
+      <Animated.View style={[styles.content, isTyping && styles.contentTyping, shakeStyle]}>
         <Animated.View entering={FadeInDown.duration(300).springify()}>
           <Text style={styles.title}>Sign in to Milo.</Text>
-          <Text style={styles.subtitle}>
+          <Text style={[styles.subtitle, isTyping && styles.subtitleTyping]}>
             Enter your credentials to access your spending dashboard and budgets.
           </Text>
         </Animated.View>
@@ -170,7 +174,7 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
       </Animated.View>
 
       {/* Bottom CTA */}
-      <View style={styles.bottomSection}>
+      <View style={[styles.bottomSection, isTyping && styles.bottomSectionTyping]}>
         {/* Error Message */}
         {errorMsg && (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.errorContainer}>
@@ -199,18 +203,21 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
           )}
         </Pressable>
 
-        <Pressable
-          onPress={() => {
-            void selectionHaptic();
-            onSwitchToSignup();
-          }}
-          style={({ pressed }) => [styles.signupLink, pressed && styles.btnPressed]}
-          hitSlop={10}
-        >
-          <Text style={styles.signupLinkText}>
-            New to Milo? <Text style={styles.signupLinkHighlight}>Create an account</Text>
-          </Text>
-        </Pressable>
+        {/* Excluded from dynamic keyboard movement when typing */}
+        {!isTyping && (
+          <Pressable
+            onPress={() => {
+              void selectionHaptic();
+              onSwitchToSignup();
+            }}
+            style={({ pressed }) => [styles.signupLink, pressed && styles.btnPressed]}
+            hitSlop={10}
+          >
+            <Text style={styles.signupLinkText}>
+              New to Milo? <Text style={styles.signupLinkHighlight}>Create an account</Text>
+            </Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -223,8 +230,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 24,
   },
+  containerTyping: {
+    paddingBottom: 10,
+  },
   content: {
     paddingTop: 16,
+  },
+  contentTyping: {
+    paddingTop: 4,
   },
   title: {
     fontSize: 30,
@@ -239,6 +252,9 @@ const styles = StyleSheet.create({
     color: '#bbcabf',
     lineHeight: 22,
     marginBottom: 28,
+  },
+  subtitleTyping: {
+    marginBottom: 12,
   },
   form: {
     gap: 16,
@@ -310,6 +326,9 @@ const styles = StyleSheet.create({
     gap: 16,
     alignItems: 'center',
     width: '100%',
+  },
+  bottomSectionTyping: {
+    gap: 10,
   },
   continueBtn: {
     backgroundColor: '#4edea3',

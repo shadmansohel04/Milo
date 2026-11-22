@@ -86,7 +86,7 @@ export default function StepCelebration({
           </View>
 
           <View style={styles.cardMiddle}>
-            <Text style={styles.cardNumber}>•••• •••• •••• {accountsCount > 0 ? 'SYNC' : 'FREE'}</Text>
+            <Text style={styles.cardNumber}>•••• •••• •••• ••••</Text>
           </View>
 
           <View style={styles.cardBottom}>
@@ -110,10 +110,6 @@ export default function StepCelebration({
                 ? `${accountsCount} Account(s) Connected & Syncing`
                 : 'Manual & Cash Tracking Enabled'}
             </Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <Ionicons name="sparkles-outline" size={18} color="#4edea3" />
-            <Text style={styles.summaryText}>Automated AI Spending Insights Ready</Text>
           </View>
         </Animated.View>
       </View>
