@@ -17,6 +17,7 @@ from conversational_agent.voice.audio_store import store_voice_audio
 logger = logging.getLogger("conversational_agent.voice.nomodal_ws")
 
 INITIAL_GREETING = "Hey there! How can I help with your finances today?"
+_cached_greeting_audio: bytes | None = None
 
 
 async def generate_deepgram_tts_mp3(
@@ -90,11 +91,16 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
   })
 
   async with httpx.AsyncClient(timeout=30) as http_client:
+    global _cached_greeting_audio
+    active_dialogue_task: asyncio.Task | None = None
+
     try:
       # Send initial audio greeting as soon as client connects
       try:
-        greeting_audio = await generate_deepgram_tts_mp3(http_client, api_key, tts_model, INITIAL_GREETING)
-        audio_id = store_voice_audio(greeting_audio, "audio/mpeg")
+        if _cached_greeting_audio is None:
+          _cached_greeting_audio = await generate_deepgram_tts_mp3(http_client, api_key, tts_model, INITIAL_GREETING)
+        audio_id = store_voice_audio(_cached_greeting_audio, "audio/mpeg")
+        is_agent_speaking = True
         await websocket.send_json({
           "type": "audio",
           "audio_url": f"{audio_base_url}/voice/audio/{audio_id}",
@@ -106,7 +112,7 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
 
       async def receive_from_client() -> None:
         """Receive audio bytes or text/json messages from mobile."""
-        nonlocal is_agent_speaking
+        nonlocal is_agent_speaking, active_dialogue_task
         try:
           while True:
             message = await websocket.receive()
@@ -118,11 +124,15 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
               audio_data = message["bytes"]
               if is_agent_speaking:
                 is_agent_speaking = False
+                if active_dialogue_task and not active_dialogue_task.done():
+                  active_dialogue_task.cancel()
                 await websocket.send_json({"type": "interrupt"})
 
               transcript = await transcribe_deepgram_audio(http_client, api_key, stt_model, audio_data)
               if transcript:
                 await utterance_queue.put(transcript)
+              else:
+                await websocket.send_json({"type": "listening"})
 
             # JSON control or base64 audio message
             elif "text" in message and message["text"]:
@@ -133,17 +143,26 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
                 if msg_type == "audio" and data.get("data"):
                   # Base64-encoded audio chunk from mobile
                   audio_bytes = base64.b64decode(data["data"])
+                  logger.info("Received base64 audio from mobile: %d bytes, is_agent_speaking=%s", len(audio_bytes), is_agent_speaking)
                   if is_agent_speaking:
                     is_agent_speaking = False
+                    if active_dialogue_task and not active_dialogue_task.done():
+                      active_dialogue_task.cancel()
                     await websocket.send_json({"type": "interrupt"})
 
                   transcript = await transcribe_deepgram_audio(http_client, api_key, stt_model, audio_bytes)
+                  logger.info("Deepgram STT result: '%s' (from %d bytes)", transcript, len(audio_bytes))
                   if transcript:
                     await utterance_queue.put(transcript)
+                  else:
+                    logger.warning("Empty transcript from Deepgram — sending 'listening' back to client")
+                    await websocket.send_json({"type": "listening"})
 
                 elif msg_type == "stop":
                   # Client requested barge-in interruption
                   is_agent_speaking = False
+                  if active_dialogue_task and not active_dialogue_task.done():
+                    active_dialogue_task.cancel()
                   await websocket.send_json({"type": "interrupt"})
 
                 elif msg_type == "text_prompt" and data.get("text"):
@@ -154,13 +173,10 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
         except (WebSocketDisconnect, asyncio.CancelledError, RuntimeError):
           pass
 
-      async def process_dialogue() -> None:
-        """Run PydanticAI advisor agent and send synthesized speech back to mobile."""
+      async def run_single_turn(user_text: str) -> None:
+        """Process one conversational turn."""
         nonlocal is_agent_speaking, history
-        while True:
-          user_text = await utterance_queue.get()
-          is_agent_speaking = True
-
+        try:
           await websocket.send_json({
             "type": "transcript",
             "speaker": "user",
@@ -168,41 +184,53 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
           })
           await websocket.send_json({"type": "thinking"})
 
+          # 1. Run PydanticAI advisor agent with tools
+          result = await advisor_agent.run(
+            user_text,
+            deps=deps,
+            message_history=history,
+            usage_limits=safety_limits,
+          )
+          response_text = result.output
+          history = result.all_messages()
+
+          # 2. Generate voice response with Deepgram Aura TTS
+          audio_bytes = await generate_deepgram_tts_mp3(
+            http_client=http_client,
+            api_key=api_key,
+            tts_model=tts_model,
+            text=response_text,
+          )
+          audio_id = store_voice_audio(audio_bytes, "audio/mpeg")
+
+          # 3. Send audio URL and transcript to mobile
+          is_agent_speaking = True
+          await websocket.send_json({
+            "type": "audio",
+            "audio_url": f"{audio_base_url}/voice/audio/{audio_id}",
+            "text": response_text,
+            "speaker": "milo",
+          })
+        except asyncio.CancelledError:
+          logger.info("Turn cancelled by client barge-in")
+          is_agent_speaking = False
+        except Exception as exc:
+          logger.exception("Error processing voice dialogue: %s", exc)
+          is_agent_speaking = False
+          await websocket.send_json({"type": "error", "message": str(exc)})
+
+      async def process_dialogue() -> None:
+        """Run dialogue queue worker."""
+        nonlocal active_dialogue_task
+        while True:
+          user_text = await utterance_queue.get()
+          active_dialogue_task = asyncio.create_task(run_single_turn(user_text))
           try:
-            # 1. Run PydanticAI advisor agent with tools
-            result = await advisor_agent.run(
-              user_text,
-              deps=deps,
-              message_history=history,
-              usage_limits=safety_limits,
-            )
-            response_text = result.output
-            history = result.all_messages()
-
-            # 2. Generate voice response with Deepgram Aura TTS
-            audio_bytes = await generate_deepgram_tts_mp3(
-              http_client=http_client,
-              api_key=api_key,
-              tts_model=tts_model,
-              text=response_text,
-            )
-            audio_id = store_voice_audio(audio_bytes, "audio/mpeg")
-
-            # 3. Send audio URL and transcript to mobile
-            await websocket.send_json({
-              "type": "audio",
-              "audio_url": f"{audio_base_url}/voice/audio/{audio_id}",
-              "text": response_text,
-              "speaker": "milo",
-            })
-
+            await active_dialogue_task
           except asyncio.CancelledError:
-            logger.info("Speech generation cancelled by barge-in")
-          except Exception as exc:
-            logger.exception("Error processing voice dialogue: %s", exc)
-            await websocket.send_json({"type": "error", "message": str(exc)})
+            pass
           finally:
-            is_agent_speaking = False
+            active_dialogue_task = None
 
       tasks = [
         asyncio.create_task(receive_from_client()),

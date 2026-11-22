@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -18,9 +18,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { requireNativeModule, Platform } from 'expo-modules-core';
 import {
   createAudioPlayer,
-  useAudioRecorder,
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
@@ -28,6 +28,7 @@ import {
 } from 'expo-audio';
 import theme, { colors, typography, spacing } from '@/constants/theme';
 import { VoiceSession, type VoiceState, type VoiceTranscript } from '@/services/voice-api';
+import { VoiceVadController } from '@/services/voice-vad';
 
 interface VoiceCallModalProps {
   visible: boolean;
@@ -38,15 +39,65 @@ interface VoiceCallModalProps {
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const ORB_SIZE = Math.min(SCREEN_WIDTH * 0.45, 180);
 
+const LOG_PREFIX = '[VoiceModal]';
+
+/**
+ * Creates a fresh native AudioRecorder instance for each utterance.
+ * expo-audio native recorders can't be re-used after stop().
+ */
+function createFreshRecorder() {
+  try {
+    const AudioModule = requireNativeModule('ExpoAudio');
+    const options = {
+      ...RecordingPresets.HIGH_QUALITY,
+      isMeteringEnabled: true,
+    };
+    const commonOptions = {
+      extension: options.extension,
+      sampleRate: options.sampleRate,
+      numberOfChannels: options.numberOfChannels,
+      bitRate: options.bitRate,
+      isMeteringEnabled: true,
+    };
+    const platformOptions =
+      Platform.OS === 'ios'
+        ? { ...commonOptions, ...options.ios }
+        : { ...commonOptions, ...options.android };
+
+    const recorder = new AudioModule.AudioRecorder(platformOptions);
+    console.log(LOG_PREFIX, 'Created fresh AudioRecorder');
+    return recorder;
+  } catch (e) {
+    console.warn(LOG_PREFIX, 'Failed to create AudioRecorder:', e);
+    return null;
+  }
+}
+
 export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: VoiceCallModalProps) {
   const [voiceState, setVoiceState] = useState<VoiceState>('connecting');
   const [latestTranscript, setLatestTranscript] = useState<VoiceTranscript | null>(null);
   const [partialText, setPartialText] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
+  const [isUserSpeaking, setIsUserSpeaking] = useState(false);
 
   const sessionRef = useRef<VoiceSession | null>(null);
   const playerRef = useRef<AudioPlayer | null>(null);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const activeRecorderRef = useRef<any>(null);
+
+  // VAD Controller managing dual-threshold hysteresis, noise floor & barge-in
+  const vadRef = useRef(new VoiceVadController());
+
+  // Refs for tracking mutable state without stale closures
+  const stateRef = useRef<VoiceState>('connecting');
+  const playbackStartTimeRef = useRef(0);
+  const isStartingRecorderRef = useRef(false);
+  const isSendingRef = useRef(false);
+
+  // Keep stateRef always in sync
+  const updateState = useCallback((newState: VoiceState) => {
+    stateRef.current = newState;
+    setVoiceState(newState);
+    console.log(LOG_PREFIX, 'State →', newState);
+  }, []);
 
   // Animation values for the Orb
   const orbScale = useSharedValue(1);
@@ -54,83 +105,188 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
   const rippleScale = useSharedValue(1);
   const rippleOpacity = useSharedValue(0);
 
-  const startRecording = async () => {
+  // ─── startRecording ───────────────────────────────────────────────
+  const startRecording = useCallback(async () => {
+    if (isStartingRecorderRef.current) {
+      console.log(LOG_PREFIX, 'startRecording skipped (already starting)');
+      return;
+    }
+    isStartingRecorderRef.current = true;
+
     try {
-      if (recorder.isRecording) {
-        setIsRecording(true);
-        setVoiceState('listening');
-        return;
+      // 1. Release previous recorder if active
+      if (activeRecorderRef.current) {
+        try {
+          if (activeRecorderRef.current.isRecording) {
+            await activeRecorderRef.current.stop();
+          }
+        } catch {}
+        activeRecorderRef.current = null;
       }
 
+      // 2. Request permission if needed
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
-        console.warn('[VoiceModal] Recording permission not granted');
-        setVoiceState('listening');
+        console.warn(LOG_PREFIX, 'Recording permission not granted');
+        updateState('listening');
         return;
       }
 
+      // 3. Configure audio session for simultaneous playback + recording
       await setAudioModeAsync({
         allowsRecording: true,
         playsInSilentMode: true,
+        shouldRouteThroughEarpiece: false,
       });
 
+      // 4. Reset VAD speech tracking
+      vadRef.current.reset();
+      setIsUserSpeaking(false);
+
+      // 5. Instantiate and start fresh recorder
+      const recorder = createFreshRecorder();
+      if (!recorder) {
+        updateState('listening');
+        return;
+      }
+
+      activeRecorderRef.current = recorder;
       await recorder.prepareToRecordAsync();
       recorder.record();
-      setIsRecording(true);
-      setVoiceState('listening');
+
+      if (stateRef.current !== 'speaking') {
+        updateState('listening');
+      }
+      console.log(LOG_PREFIX, 'Recorder started successfully.');
     } catch (err) {
-      console.warn('[VoiceModal] Error starting audio recording:', err);
-      setVoiceState('listening');
+      console.warn(LOG_PREFIX, 'Error starting audio recording:', err);
+      if (stateRef.current !== 'speaking') {
+        updateState('listening');
+      }
+    } finally {
+      isStartingRecorderRef.current = false;
     }
-  };
+  }, [updateState]);
 
-  const stopAndSendRecording = async () => {
+  // ─── stopAndSendRecording ─────────────────────────────────────────
+  const stopAndSendRecording = useCallback(async () => {
+    if (isSendingRef.current) {
+      console.log(LOG_PREFIX, 'stopAndSendRecording skipped (already sending)');
+      return;
+    }
+    isSendingRef.current = true;
+
     try {
-      if (!recorder.isRecording) return;
-      setIsRecording(false);
-      setVoiceState('thinking');
+      const recorder = activeRecorderRef.current;
+      if (!recorder) {
+        console.warn(LOG_PREFIX, 'stopAndSendRecording: no active recorder');
+        isSendingRef.current = false;
+        return;
+      }
 
+      setIsUserSpeaking(false);
+      updateState('thinking');
+
+      console.log(LOG_PREFIX, 'Stopping recorder to finalize file...');
       await recorder.stop();
       const uri = recorder.uri;
+      activeRecorderRef.current = null;
+      console.log(LOG_PREFIX, 'Recorder stopped. URI:', uri);
+
+      // Reset VAD state for next turn
+      vadRef.current.reset();
 
       if (uri && sessionRef.current) {
+        console.log(LOG_PREFIX, 'Reading audio file for base64 transmission...');
         const response = await fetch(uri);
         const blob = await response.blob();
+        console.log(LOG_PREFIX, 'Audio blob size:', blob.size, 'bytes');
+
+        if (blob.size < 500) {
+          console.warn(LOG_PREFIX, 'Audio file too small, likely silence. Skipping send.');
+          updateState('listening');
+          startRecording();
+          isSendingRef.current = false;
+          return;
+        }
+
         const reader = new FileReader();
         reader.onloadend = () => {
           const res = reader.result as string;
           if (res) {
             const base64Data = res.includes(',') ? res.split(',')[1] : res;
             if (base64Data && sessionRef.current) {
+              console.log(LOG_PREFIX, 'Sending audio base64 (',
+                Math.round(base64Data.length / 1024), 'KB) to Milo server...');
               sessionRef.current.sendAudioBase64(base64Data);
+            } else {
+              console.warn(LOG_PREFIX, 'No base64 data or session lost');
+              updateState('listening');
+              startRecording();
             }
+          } else {
+            console.warn(LOG_PREFIX, 'FileReader produced no result');
+            updateState('listening');
+            startRecording();
           }
+          isSendingRef.current = false;
+        };
+        reader.onerror = () => {
+          console.warn(LOG_PREFIX, 'FileReader error:', reader.error);
+          updateState('listening');
+          startRecording();
+          isSendingRef.current = false;
         };
         reader.readAsDataURL(blob);
+      } else {
+        console.warn(LOG_PREFIX, 'No URI or no session for sending');
+        updateState('listening');
+        startRecording();
+        isSendingRef.current = false;
       }
     } catch (err) {
-      console.warn('[VoiceModal] Error stopping audio recording:', err);
-      setVoiceState('listening');
+      console.warn(LOG_PREFIX, 'Error in stopAndSendRecording:', err);
+      updateState('listening');
+      startRecording();
+      isSendingRef.current = false;
     }
-  };
+  }, [updateState, startRecording]);
 
-  const playAudio = async (url: string) => {
+  // ─── playAudio ────────────────────────────────────────────────────
+  const playAudio = useCallback(async (url: string) => {
     try {
-      if (recorder.isRecording) {
-        await recorder.stop().catch(() => {});
-        setIsRecording(false);
+      console.log(LOG_PREFIX, 'playAudio called with URL:', url);
+
+      // 1. Clean up old recorder
+      if (activeRecorderRef.current) {
+        try {
+          if (activeRecorderRef.current.isRecording) {
+            await activeRecorderRef.current.stop();
+          }
+        } catch {}
+        activeRecorderRef.current = null;
       }
+
+      // 2. Clean up old player
       if (playerRef.current) {
         playerRef.current.pause();
         playerRef.current.remove();
         playerRef.current = null;
       }
 
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      // 3. Configure audio session
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        shouldRouteThroughEarpiece: false,
+      });
 
+      // 4. Create player and start playback
+      playbackStartTimeRef.current = Date.now();
       const player = createAudioPlayer(url);
       playerRef.current = player;
-      setVoiceState('speaking');
+      updateState('speaking');
+      vadRef.current.reset();
 
       player.addListener('playbackStatusUpdate', (status) => {
         const isFinished =
@@ -141,22 +297,42 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             status.currentTime >= status.duration - 0.25);
 
         if (isFinished) {
+          console.log(LOG_PREFIX, 'Player finished. Starting recorder for user turn.');
           player.remove();
           playerRef.current = null;
-          setVoiceState('listening');
+          updateState('listening');
           startRecording();
         }
       });
 
       player.play();
+      console.log(LOG_PREFIX, 'Player playing Milo speech');
+
+      // 5. Start fresh recorder in parallel for barge-in detection during playback
+      setTimeout(async () => {
+        try {
+          if (stateRef.current !== 'speaking') return;
+          const recorder = createFreshRecorder();
+          if (recorder) {
+            activeRecorderRef.current = recorder;
+            await recorder.prepareToRecordAsync();
+            recorder.record();
+            console.log(LOG_PREFIX, 'Barge-in recorder running during playback');
+          }
+        } catch (e) {
+          console.warn(LOG_PREFIX, 'Failed to start barge-in recorder:', e);
+        }
+      }, 150);
     } catch (err) {
-      console.warn('[VoiceModal] Failed to play audio:', err);
-      setVoiceState('listening');
+      console.warn(LOG_PREFIX, 'Failed to play audio:', err);
+      updateState('listening');
       startRecording();
     }
-  };
+  }, [updateState, startRecording]);
 
-  const handleInterrupt = () => {
+  // ─── handleInterrupt (Barge-in) ──────────────────────────────────
+  const handleInterrupt = useCallback(() => {
+    console.log(LOG_PREFIX, 'handleInterrupt called — cutting off Milo playback');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (playerRef.current) {
       playerRef.current.pause();
@@ -164,38 +340,170 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       playerRef.current = null;
     }
     sessionRef.current?.interrupt();
-    setVoiceState('listening');
-    startRecording();
-  };
+    updateState('listening');
 
-  const handleOrbPress = async () => {
+    // Reset VAD state so user's new question is tracked freshly
+    vadRef.current.reset();
+    setIsUserSpeaking(true);
+
+    // Start a clean recorder immediately for the user's interrupted query
+    startRecording();
+  }, [updateState, startRecording]);
+
+  const handleOrbPress = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (voiceState === 'speaking') {
+    const currentState = stateRef.current;
+    console.log(LOG_PREFIX, 'Orb pressed in state:', currentState);
+    if (currentState === 'speaking') {
       handleInterrupt();
-    } else if (voiceState === 'listening') {
-      if (isRecording || recorder.isRecording) {
+    } else if (currentState === 'listening') {
+      if (vadRef.current.hasSpoken || vadRef.current.isSpeaking) {
         await stopAndSendRecording();
       } else {
         await startRecording();
       }
     }
-  };
+  }, [handleInterrupt, stopAndSendRecording, startRecording]);
 
-  const handleHangup = () => {
+  const handleHangup = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
     if (playerRef.current) {
       playerRef.current.pause();
       playerRef.current.remove();
       playerRef.current = null;
     }
-    if (recorder.isRecording) {
-      recorder.stop().catch(() => {});
-      setIsRecording(false);
+    if (activeRecorderRef.current) {
+      try {
+        if (activeRecorderRef.current.isRecording) {
+          activeRecorderRef.current.stop();
+        }
+      } catch {}
+      activeRecorderRef.current = null;
     }
     sessionRef.current?.stop();
     onClose();
-  };
+  }, [onClose]);
 
+  // ─── HIGH-FREQUENCY METERING & VAD WATCHDOG (100ms) ───────────────
+  useEffect(() => {
+    if (!visible) return;
+
+    let tickCount = 0;
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const state = stateRef.current;
+      tickCount++;
+
+      // Periodic diagnostic logging every 5s
+      if (tickCount % 50 === 0) {
+        const rec = activeRecorderRef.current;
+        let recStatus = 'null';
+        if (rec) {
+          try {
+            const s = rec.getStatus();
+            recStatus = `isRec=${s?.isRecording}, dB=${s?.metering?.toFixed(1) ?? 'N/A'}`;
+          } catch {
+            recStatus = 'getStatus() threw';
+          }
+        }
+        console.log(LOG_PREFIX, `[DIAG ${tickCount}] state=${state}, rec=${recStatus}, floor=${vadRef.current.ambientNoiseFloor.toFixed(1)}, isSending=${isSendingRef.current}`);
+      }
+
+      if (state === 'idle' || state === 'connecting' || state === 'error') return;
+
+      // Check if Milo player finished playing (backup for event listener)
+      if (state === 'speaking' && playerRef.current) {
+        try {
+          const pStatus = playerRef.current.currentStatus;
+          if (
+            pStatus &&
+            (pStatus.didJustFinish ||
+              (!pStatus.playing &&
+                pStatus.currentTime > 0 &&
+                pStatus.duration > 0 &&
+                pStatus.currentTime >= pStatus.duration - 0.2))
+          ) {
+            console.log(LOG_PREFIX, 'Player finished (poll). Starting recorder for user turn.');
+            playerRef.current.remove();
+            playerRef.current = null;
+            updateState('listening');
+            startRecording();
+            return;
+          }
+        } catch {}
+      }
+
+      // Auto-start recorder if in listening state but none is active
+      if (state === 'listening' && !activeRecorderRef.current && !isStartingRecorderRef.current && !isSendingRef.current) {
+        console.log(LOG_PREFIX, 'No recorder in listening state — starting one.');
+        startRecording();
+        return;
+      }
+
+      // Read native recorder metering
+      const recorder = activeRecorderRef.current;
+      if (!recorder) return;
+
+      let status: any = null;
+      try {
+        status = recorder.getStatus();
+      } catch {
+        return;
+      }
+      if (!status || !status.isRecording) return;
+
+      const metering = typeof status.metering === 'number' ? status.metering : -160;
+
+      // Process VAD State Machine
+      const actions = vadRef.current.processTick(
+        now,
+        state,
+        metering,
+        playbackStartTimeRef.current
+      );
+
+      // Handle VAD Actions:
+      if (actions.includes('barge_in')) {
+        console.log(LOG_PREFIX, 'BARGE-IN triggered by human voice! dB:', metering.toFixed(1));
+        handleInterrupt();
+        return;
+      }
+
+      if (actions.includes('speech_start')) {
+        console.log(LOG_PREFIX, 'Speech started! dB:', metering.toFixed(1));
+        setIsUserSpeaking(true);
+      }
+
+      if (actions.includes('speech_stop')) {
+        console.log(LOG_PREFIX, 'Speech paused/stopped. Waiting for silence...');
+        setIsUserSpeaking(false);
+      }
+
+      if (actions.includes('auto_send')) {
+        console.log(LOG_PREFIX, 'Natural silence reached. Auto-sending recording without click!');
+        stopAndSendRecording();
+        return;
+      }
+
+      if (actions.includes('thinking_timeout')) {
+        console.warn(LOG_PREFIX, 'Thinking timed out (15s). Returning to listening.');
+        updateState('listening');
+        startRecording();
+        return;
+      }
+
+      // Dynamic orb pulse while user is actively speaking
+      if (state === 'listening' && vadRef.current.isSpeaking) {
+        const normalized = Math.min(Math.max((metering + 35) / 25, 0), 1);
+        orbScale.value = withTiming(1.0 + normalized * 0.35, { duration: 90 });
+      }
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [visible, updateState, startRecording, stopAndSendRecording, handleInterrupt, orbScale]);
+
+  // ─── WebSocket session lifecycle ──────────────────────────────────
   useEffect(() => {
     if (!visible) {
       if (playerRef.current) {
@@ -203,13 +511,17 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         playerRef.current.remove();
         playerRef.current = null;
       }
-      if (recorder.isRecording) {
-        recorder.stop().catch(() => {});
-        setIsRecording(false);
+      if (activeRecorderRef.current) {
+        try {
+          if (activeRecorderRef.current.isRecording) {
+            activeRecorderRef.current.stop();
+          }
+        } catch {}
+        activeRecorderRef.current = null;
       }
       sessionRef.current?.stop();
       sessionRef.current = null;
-      setVoiceState('idle');
+      updateState('idle');
       setLatestTranscript(null);
       setPartialText('');
       return;
@@ -219,9 +531,14 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
     const session = new VoiceSession({
       onStateChange: (state) => {
-        setVoiceState(state);
+        console.log(LOG_PREFIX, 'WS onStateChange →', state);
+        updateState(state);
+        if (state === 'listening' && !activeRecorderRef.current && !isStartingRecorderRef.current && !isSendingRef.current) {
+          startRecording();
+        }
       },
       onTranscript: (t) => {
+        console.log(LOG_PREFIX, 'WS transcript:', t.speaker, t.text);
         setLatestTranscript(t);
         setPartialText('');
       },
@@ -229,15 +546,17 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         setPartialText(text);
       },
       onAudioResponse: (audio) => {
+        console.log(LOG_PREFIX, 'WS audio response received:', audio.audioUrl);
         playAudio(audio.audioUrl);
       },
       onError: (err) => {
-        console.warn('[VoiceModal] error:', err);
+        console.warn(LOG_PREFIX, 'WS error:', err);
       },
     });
 
     sessionRef.current = session;
     session.start(mode);
+    console.log(LOG_PREFIX, 'Session started in mode:', mode);
 
     return () => {
       if (playerRef.current) {
@@ -245,16 +564,20 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         playerRef.current.remove();
         playerRef.current = null;
       }
-      if (recorder.isRecording) {
-        recorder.stop().catch(() => {});
-        setIsRecording(false);
+      if (activeRecorderRef.current) {
+        try {
+          if (activeRecorderRef.current.isRecording) {
+            activeRecorderRef.current.stop();
+          }
+        } catch {}
+        activeRecorderRef.current = null;
       }
       session.stop();
       sessionRef.current = null;
     };
-  }, [visible, mode]);
+  }, [visible, mode, updateState, startRecording, playAudio]);
 
-  // Orb animations depending on voice state
+  // ─── Orb animations ───────────────────────────────────────────────
   useEffect(() => {
     if (voiceState === 'speaking') {
       orbScale.value = withRepeat(
@@ -277,15 +600,17 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         false,
       );
     } else if (voiceState === 'listening') {
-      orbScale.value = withRepeat(
-        withSequence(
-          withTiming(1.08, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.94, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
-        ),
-        -1,
-        true,
-      );
-      orbGlow.value = withTiming(0.7, { duration: 400 });
+      if (!isUserSpeaking) {
+        orbScale.value = withRepeat(
+          withSequence(
+            withTiming(1.06, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+            withTiming(0.96, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+          ),
+          -1,
+          true,
+        );
+      }
+      orbGlow.value = withTiming(0.7, { duration: 300 });
       rippleOpacity.value = withTiming(0, { duration: 300 });
     } else if (voiceState === 'thinking') {
       orbScale.value = withRepeat(
@@ -303,7 +628,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
       orbGlow.value = withTiming(0.4, { duration: 400 });
       rippleOpacity.value = withTiming(0, { duration: 300 });
     }
-  }, [voiceState, orbScale, orbGlow, rippleScale, rippleOpacity]);
+  }, [voiceState, isUserSpeaking, orbScale, orbGlow, rippleScale, rippleOpacity]);
 
   const animatedOrbStyle = useAnimatedStyle(() => ({
     transform: [{ scale: orbScale.value }],
@@ -319,12 +644,18 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     switch (voiceState) {
       case 'connecting':
         return 'Connecting to Milo...';
-      case 'listening':
-        return isRecording ? 'Listening... Tap when done' : 'Tap orb to speak';
       case 'thinking':
         return 'Milo is thinking...';
       case 'speaking':
-        return 'Milo is speaking...';
+        return 'Milo is speaking (speak to interrupt)';
+      case 'listening':
+        if (isUserSpeaking) {
+          return 'Hearing you... (pause when done)';
+        }
+        if (vadRef.current.hasSpoken) {
+          return 'Processing your speech...';
+        }
+        return 'Listening... (speak naturally)';
       case 'error':
         return 'Connection issue';
       default:
@@ -352,7 +683,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
           {/* Center Orb Section */}
           <View style={styles.orbCenterContainer}>
-            {/* Ripple Wave (pointerEvents none so it never blocks clicks) */}
+            {/* Ripple Wave */}
             <Animated.View pointerEvents="none" style={[styles.rippleRing, animatedRippleStyle]} />
 
             {/* Glowing Center Orb */}
@@ -369,10 +700,10 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
                     voiceState === 'thinking'
                       ? 'auto-awesome'
                       : voiceState === 'listening'
-                      ? isRecording
+                      ? isUserSpeaking
                         ? 'mic'
-                        : 'mic-none'
-                      : 'graphic-eq'
+                        : 'graphic-eq'
+                      : 'volume-up'
                   }
                   size={54}
                   color="#FFFFFF"
@@ -383,25 +714,24 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             {/* Status Label */}
             <Text style={styles.statusLabel}>{getStatusText()}</Text>
 
-            {/* Action Buttons */}
+            {/* Action pill */}
             {voiceState === 'speaking' && (
               <Pressable onPress={handleInterrupt} style={styles.actionPill}>
                 <MaterialIcons name="stop" size={18} color="#FFFFFF" />
-                <Text style={styles.actionPillText}>Tap to interrupt</Text>
+                <Text style={styles.actionPillText}>Speak or tap to interrupt</Text>
               </Pressable>
             )}
 
-            {voiceState === 'listening' && isRecording && (
-              <Pressable onPress={stopAndSendRecording} style={[styles.actionPill, styles.recordingPill]}>
-                <MaterialIcons name="arrow-upward" size={18} color="#FFFFFF" />
-                <Text style={styles.actionPillText}>Tap when done speaking</Text>
-              </Pressable>
-            )}
-
-            {voiceState === 'listening' && !isRecording && (
-              <Pressable onPress={startRecording} style={[styles.actionPill, styles.readyPill]}>
-                <MaterialIcons name="mic" size={18} color="#FFFFFF" />
-                <Text style={styles.actionPillText}>Tap to speak</Text>
+            {voiceState === 'listening' && (
+              <Pressable onPress={handleOrbPress} style={[styles.actionPill, styles.listeningPill]}>
+                <MaterialIcons
+                  name={isUserSpeaking ? 'mic' : 'mic-none'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.actionPillText}>
+                  {isUserSpeaking ? 'Hearing you... pause to send' : 'Speak naturally'}
+                </Text>
               </Pressable>
             )}
           </View>
@@ -535,11 +865,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.withAlpha(colors.outlineVariant, 0.35),
     borderRadius: 20,
   },
-  recordingPill: {
-    backgroundColor: colors.primary,
-  },
-  readyPill: {
-    backgroundColor: colors.primary,
+  listeningPill: {
+    backgroundColor: theme.withAlpha(colors.primary, 0.25),
+    borderWidth: 1,
+    borderColor: colors.primary,
   },
   actionPillText: {
     ...typography.labelLarge,
