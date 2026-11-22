@@ -179,4 +179,3 @@ async def speak_tts(
         await asyncio.to_thread(speaker_stream.write, chunk)
   except Exception as e:
     print(f"[TTS Error]: {e}")
-

@@ -35,7 +35,7 @@ def main() -> None:
 
     uvicorn.run("conversational_agent.server:app", host="0.0.0.0", port=args.port, reload=True)
   elif args.nomodal:
-    from conversational_agent.nomodal_voice import run_nomodal_voice
+    from conversational_agent.voice import run_nomodal_voice
 
     asyncio.run(run_nomodal_voice())
   elif args.voice:
