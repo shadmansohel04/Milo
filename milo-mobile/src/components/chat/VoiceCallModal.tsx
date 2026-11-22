@@ -14,20 +14,20 @@ import Animated, {
   withRepeat,
   withSequence,
   withTiming,
-  withSpring,
   Easing,
 } from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import {
+  createAudioPlayer,
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  type AudioPlayer,
+} from 'expo-audio';
 import theme, { colors, typography, spacing } from '@/constants/theme';
 import { VoiceSession, type VoiceState, type VoiceTranscript } from '@/services/voice-api';
-import {
-  isNativeAudioAvailable,
-  requestRecordingPermissions,
-  configureAudioMode,
-  createPlayer,
-  createRecorder,
-} from '@/services/voice-audio';
 
 interface VoiceCallModalProps {
   visible: boolean;
@@ -43,11 +43,10 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
   const [latestTranscript, setLatestTranscript] = useState<VoiceTranscript | null>(null);
   const [partialText, setPartialText] = useState('');
   const [isRecording, setIsRecording] = useState(false);
-  const nativeAvailable = isNativeAudioAvailable();
 
   const sessionRef = useRef<VoiceSession | null>(null);
-  const playerRef = useRef<any>(null);
-  const recorderRef = useRef<any>(null);
+  const playerRef = useRef<AudioPlayer | null>(null);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   // Animation values for the Orb
   const orbScale = useSharedValue(1);
@@ -57,27 +56,27 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
   const startRecording = async () => {
     try {
-      if (!isNativeAudioAvailable()) {
+      if (recorder.isRecording) {
+        setIsRecording(true);
         setVoiceState('listening');
         return;
       }
-      if (recorderRef.current?.isRecording) return;
-      const permGranted = await requestRecordingPermissions();
-      if (!permGranted) {
+
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
         console.warn('[VoiceModal] Recording permission not granted');
+        setVoiceState('listening');
         return;
       }
 
-      await configureAudioMode(true);
-      if (!recorderRef.current) {
-        recorderRef.current = createRecorder();
-      }
-      const recorder = recorderRef.current;
-      if (recorder) {
-        await recorder.prepareToRecordAsync();
-        recorder.record();
-        setIsRecording(true);
-      }
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
+      await recorder.prepareToRecordAsync();
+      recorder.record();
+      setIsRecording(true);
       setVoiceState('listening');
     } catch (err) {
       console.warn('[VoiceModal] Error starting audio recording:', err);
@@ -87,9 +86,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
   const stopAndSendRecording = async () => {
     try {
-      const recorder = recorderRef.current;
-      if (!recorder || !recorder.isRecording) return;
-
+      if (!recorder.isRecording) return;
       setIsRecording(false);
       setVoiceState('thinking');
 
@@ -119,37 +116,39 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
   const playAudio = async (url: string) => {
     try {
-      if (recorderRef.current?.isRecording) {
-        await recorderRef.current.stop().catch(() => {});
+      if (recorder.isRecording) {
+        await recorder.stop().catch(() => {});
         setIsRecording(false);
       }
       if (playerRef.current) {
-        playerRef.current.pause?.();
-        playerRef.current.remove?.();
+        playerRef.current.pause();
+        playerRef.current.remove();
         playerRef.current = null;
       }
 
-      await configureAudioMode(false);
-      const player = createPlayer(url);
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+
+      const player = createAudioPlayer(url);
+      playerRef.current = player;
       setVoiceState('speaking');
 
-      if (player) {
-        playerRef.current = player;
-        player.addListener('playbackStatusUpdate', (status: any) => {
-          if (status.didJustFinish) {
-            player.remove?.();
-            playerRef.current = null;
-            // After Milo finishes speaking, automatically start listening
-            startRecording();
-          }
-        });
-        player.play();
-      } else {
-        // Native audio player not linked in this binary; allow reading transcript
-        setTimeout(() => {
+      player.addListener('playbackStatusUpdate', (status) => {
+        const isFinished =
+          status.didJustFinish ||
+          (!status.playing &&
+            status.currentTime > 0 &&
+            status.duration > 0 &&
+            status.currentTime >= status.duration - 0.25);
+
+        if (isFinished) {
+          player.remove();
+          playerRef.current = null;
           setVoiceState('listening');
-        }, 3000);
-      }
+          startRecording();
+        }
+      });
+
+      player.play();
     } catch (err) {
       console.warn('[VoiceModal] Failed to play audio:', err);
       setVoiceState('listening');
@@ -157,15 +156,55 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     }
   };
 
+  const handleInterrupt = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    if (playerRef.current) {
+      playerRef.current.pause();
+      playerRef.current.remove();
+      playerRef.current = null;
+    }
+    sessionRef.current?.interrupt();
+    setVoiceState('listening');
+    startRecording();
+  };
+
+  const handleOrbPress = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (voiceState === 'speaking') {
+      handleInterrupt();
+    } else if (voiceState === 'listening') {
+      if (isRecording || recorder.isRecording) {
+        await stopAndSendRecording();
+      } else {
+        await startRecording();
+      }
+    }
+  };
+
+  const handleHangup = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    if (playerRef.current) {
+      playerRef.current.pause();
+      playerRef.current.remove();
+      playerRef.current = null;
+    }
+    if (recorder.isRecording) {
+      recorder.stop().catch(() => {});
+      setIsRecording(false);
+    }
+    sessionRef.current?.stop();
+    onClose();
+  };
+
   useEffect(() => {
     if (!visible) {
       if (playerRef.current) {
-        playerRef.current.pause?.();
-        playerRef.current.remove?.();
+        playerRef.current.pause();
+        playerRef.current.remove();
         playerRef.current = null;
       }
-      if (recorderRef.current?.isRecording) {
-        recorderRef.current.stop().catch(() => {});
+      if (recorder.isRecording) {
+        recorder.stop().catch(() => {});
         setIsRecording(false);
       }
       sessionRef.current?.stop();
@@ -202,12 +241,12 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
     return () => {
       if (playerRef.current) {
-        playerRef.current.pause?.();
-        playerRef.current.remove?.();
+        playerRef.current.pause();
+        playerRef.current.remove();
         playerRef.current = null;
       }
-      if (recorderRef.current?.isRecording) {
-        recorderRef.current.stop().catch(() => {});
+      if (recorder.isRecording) {
+        recorder.stop().catch(() => {});
         setIsRecording(false);
       }
       session.stop();
@@ -240,13 +279,13 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     } else if (voiceState === 'listening') {
       orbScale.value = withRepeat(
         withSequence(
-          withTiming(1.06, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.96, { duration: 1200, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1.08, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.94, { duration: 1000, easing: Easing.inOut(Easing.ease) }),
         ),
         -1,
         true,
       );
-      orbGlow.value = withTiming(0.65, { duration: 500 });
+      orbGlow.value = withTiming(0.7, { duration: 400 });
       rippleOpacity.value = withTiming(0, { duration: 300 });
     } else if (voiceState === 'thinking') {
       orbScale.value = withRepeat(
@@ -258,6 +297,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
         true,
       );
       orbGlow.value = withTiming(0.8, { duration: 400 });
+      rippleOpacity.value = withTiming(0, { duration: 300 });
     } else {
       orbScale.value = withTiming(1, { duration: 400 });
       orbGlow.value = withTiming(0.4, { duration: 400 });
@@ -275,54 +315,16 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
     opacity: rippleOpacity.value,
   }));
 
-  const handleHangup = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    if (playerRef.current) {
-      playerRef.current.pause?.();
-      playerRef.current.remove?.();
-      playerRef.current = null;
-    }
-    if (recorderRef.current?.isRecording) {
-      recorderRef.current.stop().catch(() => {});
-      setIsRecording(false);
-    }
-    sessionRef.current?.stop();
-    onClose();
-  };
-
-  const handleInterrupt = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    if (playerRef.current) {
-      playerRef.current.pause?.();
-      playerRef.current.remove?.();
-      playerRef.current = null;
-    }
-    sessionRef.current?.interrupt();
-    startRecording();
-  };
-
-  const handleOrbPress = () => {
-    if (voiceState === 'speaking') {
-      handleInterrupt();
-    } else if (voiceState === 'listening') {
-      if (isRecording) {
-        stopAndSendRecording();
-      } else {
-        startRecording();
-      }
-    }
-  };
-
   const getStatusText = () => {
     switch (voiceState) {
       case 'connecting':
         return 'Connecting to Milo...';
       case 'listening':
-        return isRecording ? 'Listening... Tap orb when done' : 'Tap orb to speak';
+        return isRecording ? 'Listening... Tap when done' : 'Tap orb to speak';
       case 'thinking':
         return 'Milo is thinking...';
       case 'speaking':
-        return 'Milo is speaking';
+        return 'Milo is speaking...';
       case 'error':
         return 'Connection issue';
       default:
@@ -343,21 +345,23 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
               <View style={[styles.dot, voiceState === 'error' && styles.errorDot]} />
               <Text style={styles.headerTitle}>Milo Voice</Text>
             </View>
-            <Pressable onPress={handleHangup} style={styles.closeBtn}>
+            <Pressable onPress={handleHangup} style={styles.closeBtn} hitSlop={12}>
               <MaterialIcons name="close" size={24} color={colors.onSurfaceVariant} />
             </Pressable>
           </View>
 
           {/* Center Orb Section */}
           <View style={styles.orbCenterContainer}>
-            {/* Ripple Wave */}
-            <Animated.View style={[styles.rippleRing, animatedRippleStyle]} />
+            {/* Ripple Wave (pointerEvents none so it never blocks clicks) */}
+            <Animated.View pointerEvents="none" style={[styles.rippleRing, animatedRippleStyle]} />
 
             {/* Glowing Center Orb */}
             <Pressable
               onPress={handleOrbPress}
+              hitSlop={20}
               accessibilityLabel="Tap to speak or interrupt Milo"
               accessibilityRole="button"
+              style={styles.orbPressable}
             >
               <Animated.View style={[styles.orb, animatedOrbStyle]}>
                 <MaterialIcons
@@ -365,10 +369,12 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
                     voiceState === 'thinking'
                       ? 'auto-awesome'
                       : voiceState === 'listening'
-                      ? 'mic'
+                      ? isRecording
+                        ? 'mic'
+                        : 'mic-none'
                       : 'graphic-eq'
                   }
-                  size={52}
+                  size={54}
                   color="#FFFFFF"
                 />
               </Animated.View>
@@ -377,30 +383,30 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
             {/* Status Label */}
             <Text style={styles.statusLabel}>{getStatusText()}</Text>
 
+            {/* Action Buttons */}
             {voiceState === 'speaking' && (
-              <Pressable onPress={handleInterrupt} style={styles.interruptPill}>
-                <MaterialIcons name="stop" size={16} color={colors.onSurfaceVariant} />
-                <Text style={styles.interruptText}>Tap to interrupt</Text>
+              <Pressable onPress={handleInterrupt} style={styles.actionPill}>
+                <MaterialIcons name="stop" size={18} color="#FFFFFF" />
+                <Text style={styles.actionPillText}>Tap to interrupt</Text>
               </Pressable>
             )}
 
             {voiceState === 'listening' && isRecording && (
-              <Pressable onPress={stopAndSendRecording} style={styles.doneSpeakingPill}>
-                <MaterialIcons name="arrow-upward" size={16} color="#FFFFFF" />
-                <Text style={styles.doneSpeakingText}>Tap when done</Text>
+              <Pressable onPress={stopAndSendRecording} style={[styles.actionPill, styles.recordingPill]}>
+                <MaterialIcons name="arrow-upward" size={18} color="#FFFFFF" />
+                <Text style={styles.actionPillText}>Tap when done speaking</Text>
               </Pressable>
             )}
 
-            {!nativeAvailable && (
-              <View style={styles.noticeContainer}>
-                <Text style={styles.noticeText}>
-                  Rebuild dev client to enable phone speaker/mic: npx expo run:android / run:ios
-                </Text>
-              </View>
+            {voiceState === 'listening' && !isRecording && (
+              <Pressable onPress={startRecording} style={[styles.actionPill, styles.readyPill]}>
+                <MaterialIcons name="mic" size={18} color="#FFFFFF" />
+                <Text style={styles.actionPillText}>Tap to speak</Text>
+              </Pressable>
             )}
           </View>
 
-          {/* Sample Prompts when waiting for input */}
+          {/* Quick Prompt Chips */}
           {voiceState === 'listening' && (
             <View style={styles.chipsRow}>
               <Pressable
@@ -421,7 +427,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
           {/* Transcript / Caption Area */}
           <View style={styles.captionContainer}>
             {currentDisplayCaption ? (
-              <Text style={styles.captionText} numberOfLines={3}>
+              <Text style={styles.captionText} numberOfLines={4}>
                 {currentDisplayCaption}
               </Text>
             ) : (
@@ -433,7 +439,7 @@ export default function VoiceCallModal({ visible, onClose, mode = 'nomodal' }: V
 
           {/* Bottom Actions */}
           <View style={styles.bottomBar}>
-            <Pressable onPress={handleHangup} style={styles.hangupButton}>
+            <Pressable onPress={handleHangup} style={styles.hangupButton} hitSlop={12}>
               <MaterialIcons name="call-end" size={32} color="#FFFFFF" />
             </Pressable>
           </View>
@@ -494,6 +500,11 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.primary,
   },
+  orbPressable: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.sm,
+  },
   orb: {
     width: ORB_SIZE,
     height: ORB_SIZE,
@@ -512,48 +523,28 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     marginTop: spacing.xl,
     fontWeight: '500',
+    textAlign: 'center',
   },
-  interruptPill: {
+  actionPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: theme.withAlpha(colors.outlineVariant, 0.3),
-    borderRadius: 16,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    backgroundColor: theme.withAlpha(colors.outlineVariant, 0.35),
+    borderRadius: 20,
   },
-  interruptText: {
-    ...typography.labelMedium,
-    color: colors.onSurfaceVariant,
-  },
-  doneSpeakingPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+  recordingPill: {
     backgroundColor: colors.primary,
-    borderRadius: 16,
   },
-  doneSpeakingText: {
-    ...typography.labelMedium,
+  readyPill: {
+    backgroundColor: colors.primary,
+  },
+  actionPillText: {
+    ...typography.labelLarge,
     color: '#FFFFFF',
     fontWeight: '600',
-  },
-  noticeContainer: {
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: 'rgba(255, 179, 0, 0.15)',
-    borderRadius: 12,
-    maxWidth: '85%',
-  },
-  noticeText: {
-    ...typography.labelSmall,
-    color: '#FFB300',
-    textAlign: 'center',
   },
   chipsRow: {
     flexDirection: 'row',
