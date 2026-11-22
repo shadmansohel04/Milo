@@ -20,6 +20,7 @@ import theme, { colors, spacing, typography } from '@/constants/theme';
 
 interface ChatInputBarProps {
   onSend: (text: string) => void;
+  onVoicePress?: () => void;
   disabled?: boolean;
   onFocus?: () => void;
 }
@@ -30,7 +31,7 @@ const STATIC_PLACEHOLDER = 'Ask Milo anything...';
 const BORDER_ACTIVE = theme.withAlpha(colors.primary, 0.7);
 const BORDER_INACTIVE = theme.withAlpha(colors.outlineVariant, 0.4);
 
-export default function ChatInputBar({ onSend, disabled, onFocus }: ChatInputBarProps) {
+export default function ChatInputBar({ onSend, onVoicePress, disabled, onFocus }: ChatInputBarProps) {
   const [text, setText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
@@ -115,23 +116,37 @@ export default function ChatInputBar({ onSend, disabled, onFocus }: ChatInputBar
         />
 
         <Animated.View style={animatedSendStyle}>
-          <Pressable
-            accessibilityLabel="Send message"
-            accessibilityRole="button"
-            onPress={handleSend}
-            disabled={!canSend}
-            style={({ pressed }) => [
-              styles.sendButton,
-              canSend ? styles.sendButtonActive : styles.sendButtonDisabled,
-              pressed && canSend && styles.sendButtonPressed,
-            ]}
-          >
-            <MaterialIcons
-              name="arrow-upward"
-              size={19}
-              color={canSend ? colors.onBrand : colors.outline}
-            />
-          </Pressable>
+          {canSend ? (
+            <Pressable
+              accessibilityLabel="Send message"
+              accessibilityRole="button"
+              onPress={handleSend}
+              style={({ pressed }) => [
+                styles.sendButton,
+                styles.sendButtonActive,
+                pressed && styles.sendButtonPressed,
+              ]}
+            >
+              <MaterialIcons name="arrow-upward" size={19} color={colors.onBrand} />
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityLabel="Start voice call with Milo"
+              accessibilityRole="button"
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                onVoicePress?.();
+              }}
+              disabled={disabled}
+              style={({ pressed }) => [
+                styles.sendButton,
+                styles.voiceButton,
+                pressed && styles.sendButtonPressed,
+              ]}
+            >
+              <MaterialIcons name="mic" size={20} color={colors.primary} />
+            </Pressable>
+          )}
         </Animated.View>
       </Animated.View>
     </View>
@@ -193,6 +208,11 @@ const styles = StyleSheet.create({
   },
   sendButtonDisabled: {
     backgroundColor: theme.withAlpha(colors.surfaceContainerHighest, 0.6),
+  },
+  voiceButton: {
+    backgroundColor: theme.withAlpha(colors.primary, 0.12),
+    borderWidth: 1,
+    borderColor: theme.withAlpha(colors.primary, 0.3),
   },
   sendButtonPressed: {
     transform: [{ scale: 0.94 }],

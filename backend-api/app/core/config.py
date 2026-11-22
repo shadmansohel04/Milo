@@ -18,6 +18,7 @@ class Settings(BaseSettings):
   plaid_env: Literal["sandbox"] = "sandbox"
   plaid_webhook_url: str | None = None
   agent_service_url: str
+  agent_service_ws_url: str | None = None
   gemini_api_key: str | None = None
 
 

@@ -2,10 +2,11 @@ import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 
-from conversational_agent.chat.routes import router
+from conversational_agent.chat.routes import router as chat_router
+from conversational_agent.voice.routes import router as voice_router
 from conversational_agent.chat import (
   ChatAction,
   ChatHistoryItem,
@@ -31,7 +32,8 @@ app.add_middleware(
   allow_headers=["*"],
 )
 
-app.include_router(router)
+app.include_router(chat_router)
+app.include_router(voice_router)
 
 __all__ = [
   "ChatAction",

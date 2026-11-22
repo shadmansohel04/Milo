@@ -14,6 +14,7 @@ from app.plaid.router import router as plaid_router
 from app.budgets.routes import router as budgets_router
 from app.category.routes import router as category_router
 from app.chat.routes import router as chat_router
+from app.voice.routes import router as voice_router
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ app.include_router(plaid_router)
 app.include_router(budgets_router)
 app.include_router(category_router)
 app.include_router(chat_router)
+app.include_router(voice_router)
 
 
 @app.exception_handler(SQLAlchemyError)

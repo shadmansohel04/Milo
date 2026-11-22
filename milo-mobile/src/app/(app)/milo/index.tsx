@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   View,
   FlatList,
@@ -13,6 +13,7 @@ import ChatHeader from '@/components/chat/ChatHeader';
 import ChatWelcome from '@/components/chat/ChatWelcome';
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble';
 import ChatInputBar from '@/components/chat/ChatInputBar';
+import VoiceCallModal from '@/components/chat/VoiceCallModal';
 import { useChat } from '@/hooks/use-chat';
 import type { ChatMessage } from '@/components/chat/types';
 
@@ -26,6 +27,7 @@ export default function MiloChatScreen() {
     handleAction,
   } = useChat();
 
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
   const flatListRef = useRef<FlatList<ChatMessage>>(null);
 
   const scrollToBottom = (animated = true) => {
@@ -100,10 +102,17 @@ export default function MiloChatScreen() {
         {/* Floating bottom input dock is permanently anchored at the bottom */}
         <ChatInputBar
           onSend={sendMessage}
+          onVoicePress={() => setIsVoiceActive(true)}
           disabled={isGenerating}
           onFocus={handleInputFocus}
         />
       </KeyboardAvoidingView>
+
+      {/* Voice Call Modal */}
+      <VoiceCallModal
+        visible={isVoiceActive}
+        onClose={() => setIsVoiceActive(false)}
+      />
     </View>
   );
 }
