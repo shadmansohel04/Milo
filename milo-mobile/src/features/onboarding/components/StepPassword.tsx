@@ -97,12 +97,6 @@ export default function StepPassword({
       <Animated.View style={[styles.content, shakeStyle]}>
         {/* Header Hook */}
         <Animated.View entering={FadeInDown.duration(400).springify()}>
-          <View style={styles.badgeRow}>
-            <View style={styles.lockBadge}>
-              <Ionicons name="shield-checkmark" size={14} color="#4edea3" />
-              <Text style={styles.badgeText}>Encrypted Credential</Text>
-            </View>
-          </View>
           <Text style={styles.title}>Secure your vault, {name || 'there'}.</Text>
           <Text style={styles.subtitle}>
             Create a password to encrypt your Milo session and secure your data.
@@ -231,32 +225,13 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: 16,
   },
-  badgeRow: {
-    flexDirection: 'row',
-    marginBottom: 12,
-  },
-  lockBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: 'rgba(78, 222, 163, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(78, 222, 163, 0.25)',
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#4edea3',
-  },
   title: {
     fontSize: 30,
     fontWeight: '800',
     color: '#e0e3e8',
     letterSpacing: -0.6,
     marginBottom: 8,
+    marginTop: 8,
   },
   subtitle: {
     fontSize: 15,

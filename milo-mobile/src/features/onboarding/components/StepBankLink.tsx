@@ -143,12 +143,6 @@ export default function StepBankLink({ onSuccess, onSkip }: Props) {
       <View style={styles.content}>
         {/* Header Hook */}
         <Animated.View entering={FadeInDown.duration(400).springify()}>
-          <View style={styles.badgeRow}>
-            <View style={styles.plaidBadge}>
-              <MaterialCommunityIcons name="bank" size={14} color="#4edea3" />
-              <Text style={styles.badgeText}>Real-Time Sync</Text>
-            </View>
-          </View>
           <Text style={styles.title}>Connect your bank.</Text>
           <Text style={styles.subtitle}>
             Milo automatically tracks and categorizes your spending.
@@ -249,32 +243,13 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: 16,
   },
-  badgeRow: {
-    flexDirection: 'row',
-    marginBottom: 12,
-  },
-  plaidBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: 'rgba(78, 222, 163, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(78, 222, 163, 0.25)',
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#4edea3',
-  },
   title: {
     fontSize: 30,
     fontWeight: '800',
     color: '#e0e3e8',
     letterSpacing: -0.6,
     marginBottom: 8,
+    marginTop: 8,
   },
   subtitle: {
     fontSize: 15,

@@ -79,12 +79,6 @@ export default function LoginFlipCard({ initialEmail = '', onSwitchToSignup }: P
     <View style={styles.container}>
       <Animated.View style={[styles.content, shakeStyle]}>
         <Animated.View entering={FadeInDown.duration(400).springify()}>
-          <View style={styles.badgeRow}>
-            <View style={styles.badge}>
-              <Ionicons name="key-outline" size={14} color="#4edea3" />
-              <Text style={styles.badgeText}>Welcome Back</Text>
-            </View>
-          </View>
           <Text style={styles.title}>Sign in to Milo.</Text>
           <Text style={styles.subtitle}>
             Enter your credentials to access your spending dashboard and budgets.
@@ -226,32 +220,13 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: 16,
   },
-  badgeRow: {
-    flexDirection: 'row',
-    marginBottom: 12,
-  },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: 'rgba(78, 222, 163, 0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(78, 222, 163, 0.25)',
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#4edea3',
-  },
   title: {
     fontSize: 30,
     fontWeight: '800',
     color: '#e0e3e8',
     letterSpacing: -0.6,
     marginBottom: 8,
+    marginTop: 8,
   },
   subtitle: {
     fontSize: 15,
