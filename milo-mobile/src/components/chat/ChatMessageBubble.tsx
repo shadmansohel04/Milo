@@ -1,9 +1,22 @@
-import React, { useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
+import React, { useEffect } from 'react';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import Animated, {
+  FadeInUp,
+  FadeInDown,
+  FadeInRight,
+  useSharedValue,
+  useAnimatedStyle,
+  withRepeat,
+  withTiming,
+  withSequence,
+  Easing,
+} from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import theme, { colors, spacing, borderRadius, typography } from '@/constants/theme';
 import MarkdownText from './MarkdownText';
+import MiloOrb from './MiloOrb';
 import type { ChatMessage, ChatAction } from './types';
 
 interface ChatMessageBubbleProps {
@@ -21,33 +34,63 @@ function formatTime(isoString: string): string {
   }
 }
 
-function ThinkingLabel() {
-  const opacity = useMemo(() => new Animated.Value(0.4), []);
+/**
+ * Animated synaptic thinking wave indicator
+ */
+function ThinkingWave() {
+  const dot1 = useSharedValue(0.3);
+  const dot2 = useSharedValue(0.3);
+  const dot3 = useSharedValue(0.3);
 
   useEffect(() => {
-    const anim = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacity, {
-          toValue: 0.4,
-          duration: 700,
-          useNativeDriver: true,
-        }),
-      ]),
+    dot1.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.3, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+      ),
+      -1,
+      true,
     );
-    anim.start();
-    return () => anim.stop();
-  }, [opacity]);
+
+    const t2 = setTimeout(() => {
+      dot2.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.3, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        true,
+      );
+    }, 150);
+
+    const t3 = setTimeout(() => {
+      dot3.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.3, { duration: 400, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        true,
+      );
+    }, 300);
+
+    return () => {
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [dot1, dot2, dot3]);
+
+  const style1 = useAnimatedStyle(() => ({ opacity: dot1.value, transform: [{ scale: 0.8 + dot1.value * 0.4 }] }));
+  const style2 = useAnimatedStyle(() => ({ opacity: dot2.value, transform: [{ scale: 0.8 + dot2.value * 0.4 }] }));
+  const style3 = useAnimatedStyle(() => ({ opacity: dot3.value, transform: [{ scale: 0.8 + dot3.value * 0.4 }] }));
 
   return (
-    <Animated.View style={[styles.thinkingRow, { opacity }]}>
-      <Ionicons name="sparkles-outline" size={14} color={colors.primary} />
-      <Text style={styles.thinkingText}>Thinking…</Text>
-    </Animated.View>
+    <View style={styles.thinkingContainer}>
+      <Animated.View style={[styles.thinkingDot, style1]} />
+      <Animated.View style={[styles.thinkingDot, style2]} />
+      <Animated.View style={[styles.thinkingDot, style3]} />
+      <Text style={styles.thinkingLabel}>Synthesizing financial records…</Text>
+    </View>
   );
 }
 
@@ -61,6 +104,7 @@ export default function ChatMessageBubble({
   const timeString = formatTime(message.timestamp);
 
   const handleActionPress = (action: ChatAction) => {
+    Haptics.selectionAsync().catch(() => {});
     if (action.action === 'navigate') {
       router.push(action.target as any);
     } else if (onSelectAction) {
@@ -72,66 +116,80 @@ export default function ChatMessageBubble({
 
   if (isUser) {
     return (
-      <View style={styles.userContainer}>
+      <Animated.View
+        entering={FadeInDown.springify().damping(16).mass(0.7)}
+        style={styles.userContainer}
+      >
         <View style={styles.userBubble}>
           <Text style={styles.userText}>{message.text}</Text>
           <View style={styles.userMeta}>
             <Text style={styles.userTime}>{timeString}</Text>
             {message.status === 'sending' && (
-              <Ionicons name="time-outline" size={12} color={colors.onPrimary} style={styles.statusIcon} />
+              <Ionicons name="time-outline" size={11} color={colors.onBrand} style={styles.statusIcon} />
             )}
             {message.status === 'error' && (
               <Pressable
-                onPress={() => onRetry?.(message.id)}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                  onRetry?.(message.id);
+                }}
                 style={styles.retryButton}
                 hitSlop={6}
               >
-                <MaterialIcons name="refresh" size={14} color={colors.error} />
+                <MaterialIcons name="refresh" size={13} color={colors.error} />
                 <Text style={styles.retryText}>Retry</Text>
               </Pressable>
             )}
           </View>
         </View>
-      </View>
+      </Animated.View>
     );
   }
 
   return (
-    <View style={styles.assistantContainer}>
-      <View style={styles.avatar}>
-        <Ionicons name="sparkles" size={14} color={colors.onBrand} />
+    <Animated.View
+      entering={FadeInUp.springify().damping(16).mass(0.7)}
+      style={styles.assistantContainer}
+    >
+      <View style={styles.orbWrapper}>
+        <MiloOrb size={28} state={isThinking ? 'thinking' : 'idle'} />
       </View>
+
       <View style={styles.assistantContent}>
         <View style={styles.assistantBubble}>
           {isThinking ? (
-            <ThinkingLabel />
+            <ThinkingWave />
           ) : (
             <MarkdownText content={message.text} />
           )}
           {!isThinking && <Text style={styles.assistantTime}>{timeString}</Text>}
         </View>
 
-        {/* Action pills (if any) */}
+        {/* Dynamic Action Pills */}
         {message.actions && message.actions.length > 0 && (
           <View style={styles.actionsRow}>
             {message.actions.map((act, index) => (
-              <Pressable
+              <Animated.View
                 key={`${act.target}-${index}`}
-                onPress={() => handleActionPress(act)}
-                style={({ pressed }) => [styles.actionPill, pressed && styles.actionPillPressed]}
+                entering={FadeInRight.delay(index * 60).springify().damping(14)}
               >
-                <Ionicons
-                  name={act.action === 'navigate' ? 'arrow-forward-circle-outline' : 'chatbubble-ellipses-outline'}
-                  size={14}
-                  color={colors.primary}
-                />
-                <Text style={styles.actionPillText}>{act.label}</Text>
-              </Pressable>
+                <Pressable
+                  onPress={() => handleActionPress(act)}
+                  style={({ pressed }) => [styles.actionPill, pressed && styles.actionPillPressed]}
+                >
+                  <Ionicons
+                    name={act.action === 'navigate' ? 'arrow-forward-circle' : 'chatbubble-ellipses'}
+                    size={14}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.actionPillText}>{act.label}</Text>
+                </Pressable>
+              </Animated.View>
             ))}
           </View>
         )}
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -144,20 +202,21 @@ const styles = StyleSheet.create({
   userBubble: {
     maxWidth: '82%',
     backgroundColor: colors.primaryContainer,
-    borderRadius: borderRadius.xl,
+    borderRadius: 20,
     borderBottomRightRadius: 4,
-    paddingHorizontal: 14,
+    paddingHorizontal: 15,
     paddingVertical: 10,
     shadowColor: colors.primaryContainer,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.15,
-    shadowRadius: 3,
-    elevation: 2,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.22,
+    shadowRadius: 5,
+    elevation: 3,
   },
   userText: {
     ...typography.bodyMd,
     color: colors.onBrand,
-    lineHeight: 20,
+    lineHeight: 21,
+    fontSize: 14.5,
   },
   userMeta: {
     flexDirection: 'row',
@@ -172,12 +231,12 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   statusIcon: {
-    opacity: 0.75,
+    opacity: 0.8,
   },
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
     marginLeft: 4,
   },
   retryText: {
@@ -194,13 +253,7 @@ const styles = StyleSheet.create({
     marginVertical: spacing.xs,
     paddingHorizontal: spacing.margin,
   },
-  avatar: {
-    width: 28,
-    height: 28,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primaryContainer,
-    justifyContent: 'center',
-    alignItems: 'center',
+  orbWrapper: {
     marginTop: 2,
   },
   assistantContent: {
@@ -209,62 +262,69 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   assistantBubble: {
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: borderRadius.xl,
+    backgroundColor: theme.withAlpha(colors.surfaceContainerHigh, 0.85),
+    borderRadius: 20,
     borderTopLeftRadius: 4,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  assistantText: {
-    ...typography.bodyMd,
-    color: colors.onSurface,
-    lineHeight: 21,
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
   },
   assistantTime: {
     ...typography.labelSm,
     color: colors.outline,
     fontSize: 10,
-    marginTop: 4,
+    marginTop: 5,
     alignSelf: 'flex-start',
   },
   actionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    paddingTop: 2,
+    paddingTop: 3,
   },
   actionPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.surfaceContainerLow,
+    gap: 6,
+    backgroundColor: theme.withAlpha(colors.surfaceContainerHighest, 0.75),
     borderWidth: 1,
-    borderColor: colors.outlineVariant,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.5),
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: borderRadius.full,
   },
   actionPillPressed: {
     backgroundColor: colors.surfaceContainerHighest,
     borderColor: colors.primary,
+    transform: [{ scale: 0.97 }],
   },
   actionPillText: {
     ...typography.labelSm,
     color: colors.onSurface,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
   },
-  thinkingRow: {
+  thinkingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 2,
+    paddingVertical: 4,
   },
-  thinkingText: {
+  thinkingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
+  },
+  thinkingLabel: {
     ...typography.bodyMd,
-    color: colors.primary,
+    color: colors.onSurfaceVariant,
+    fontSize: 12.5,
     fontStyle: 'italic',
+    marginLeft: 4,
   },
 });

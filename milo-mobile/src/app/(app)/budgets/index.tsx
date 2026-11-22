@@ -3,7 +3,7 @@ import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl } from 'r
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import theme from '@/constants/theme';
 import SummaryCard from '@/components/categories/budgetPage/summaryCard';
 import BudgetGroup, { BudgetEditItem, BudgetAddItem } from '@/components/categories/budgetPage/budgetGroup';
@@ -110,7 +110,9 @@ export default function BudgetsScreen() {
         </View>
 
         {loading && !summary ? (
-          <BudgetSkeletonContent />
+          <Animated.View exiting={FadeOut.duration(150)}>
+            <BudgetSkeletonContent />
+          </Animated.View>
         ) : (
           <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%', gap: spacing.md }}>
             {error ? (

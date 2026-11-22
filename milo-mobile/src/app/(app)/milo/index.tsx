@@ -6,7 +6,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { colors, spacing } from '@/constants/theme';
+import { spacing } from '@/constants/theme';
+import ChatAmbientBackground from '@/components/chat/ChatAmbientBackground';
 import ChatHeader from '@/components/chat/ChatHeader';
 import ChatWelcome from '@/components/chat/ChatWelcome';
 import ChatMessageBubble from '@/components/chat/ChatMessageBubble';
@@ -35,8 +36,13 @@ export default function MiloChatScreen() {
     }
   }, [messages.length, isGenerating]);
 
+  const isEmpty = messages.length === 0;
+
   return (
     <View style={styles.screen}>
+      {/* Living Animated Ambient Gradient Background */}
+      <ChatAmbientBackground />
+
       <ChatHeader onClearChat={clearMessages} messageCount={messages.length} />
 
       <KeyboardAvoidingView
@@ -44,7 +50,8 @@ export default function MiloChatScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
-        {messages.length === 0 ? (
+        {isEmpty ? (
+          /* Empty Chat: Milo Logo centered with changing text box and examples on the page (Gemini style) */
           <FlatList
             data={[]}
             renderItem={() => null}
@@ -53,6 +60,7 @@ export default function MiloChatScreen() {
             keyboardShouldPersistTaps="handled"
           />
         ) : (
+          /* Active Chat: Conversational Feed */
           <FlatList
             ref={flatListRef}
             data={messages}
@@ -73,7 +81,8 @@ export default function MiloChatScreen() {
           />
         )}
 
-        <ChatInputBar onSend={sendMessage} disabled={isGenerating} />
+        {/* Floating bottom input dock appears only during active conversation */}
+        {!isEmpty && <ChatInputBar onSend={sendMessage} disabled={isGenerating} />}
       </KeyboardAvoidingView>
     </View>
   );
@@ -82,16 +91,17 @@ export default function MiloChatScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: '#101418',
   },
   keyboardContainer: {
     flex: 1,
   },
   emptyScroll: {
     flexGrow: 1,
+    justifyContent: 'center',
   },
   listContent: {
-    paddingVertical: spacing.md,
-    gap: 2,
+    paddingVertical: spacing.sm,
+    gap: 4,
   },
 });
