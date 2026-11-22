@@ -39,9 +39,9 @@ export default function ChatInputBar({ onSend, disabled }: ChatInputBarProps) {
     >
       <View style={styles.inputContainer}>
         <TextInput
-          accessibilityLabel="Message Marty input field"
+          accessibilityLabel="Message Milo input field"
           style={styles.textInput}
-          placeholder="Ask Marty about your finances..."
+          placeholder="Ask Milo about your finances..."
           placeholderTextColor={colors.onSurfaceVariant}
           value={text}
           onChangeText={setText}
@@ -65,7 +65,7 @@ export default function ChatInputBar({ onSend, disabled }: ChatInputBarProps) {
           <MaterialIcons
             name="arrow-upward"
             size={20}
-            color={canSend ? '#ffffff' : colors.outline}
+            color={canSend ? colors.onBrand : colors.outline}
           />
         </Pressable>
       </View>

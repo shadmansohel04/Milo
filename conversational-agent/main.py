@@ -3,7 +3,7 @@ import asyncio
 
 
 def parse_args() -> argparse.Namespace:
-  parser = argparse.ArgumentParser(description="Run the LedgerAI conversational agent.")
+  parser = argparse.ArgumentParser(description="Run the Milo conversational agent.")
   parser.add_argument(
     "--server",
     action="store_true",
@@ -23,7 +23,7 @@ def parse_args() -> argparse.Namespace:
   parser.add_argument(
     "--nomodal",
     action="store_true",
-    help="Use the non-multimodal voice pipeline (Deepgram STT -> Marty Agent -> Deepgram TTS).",
+    help="Use the non-multimodal voice pipeline (Deepgram STT -> Milo Agent -> Deepgram TTS).",
   )
   return parser.parse_args()
 

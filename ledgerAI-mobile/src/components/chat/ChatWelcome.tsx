@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius, typography } from '@/constants/theme';
+import theme, { colors, spacing, borderRadius, typography } from '@/constants/theme';
 import type { QuickPrompt } from './types';
 
 interface ChatWelcomeProps {
@@ -46,11 +46,11 @@ export default function ChatWelcome({ onSelectPrompt }: ChatWelcomeProps) {
       <View style={styles.heroSection}>
         <View style={styles.glowOuter}>
           <View style={styles.avatarLarge}>
-            <Ionicons name="sparkles" size={32} color="#ffffff" />
+            <Ionicons name="sparkles" size={32} color={colors.onBrand} />
           </View>
         </View>
 
-        <Text style={styles.heroTitle}>Meet Marty</Text>
+        <Text style={styles.heroTitle}>Meet Milo</Text>
         <Text style={styles.heroSubtitle}>
           Your down-to-earth personal financial advisor. Ask me questions about your spending, accounts, net worth, and monthly budgets.
         </Text>
@@ -81,7 +81,7 @@ export default function ChatWelcome({ onSelectPrompt }: ChatWelcomeProps) {
       <View style={styles.disclaimerContainer}>
         <Ionicons name="shield-checkmark-outline" size={14} color={colors.outline} />
         <Text style={styles.disclaimerText}>
-          Connected to your verified LedgerAI financial records
+          Connected to your verified Milo financial records
         </Text>
       </View>
     </View>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
   glowOuter: {
     padding: 6,
     borderRadius: borderRadius.full,
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: theme.withAlpha(colors.primaryContainer, 0.15),
   },
   avatarLarge: {
     width: 64,
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: borderRadius.md,
-    backgroundColor: 'rgba(78, 222, 163, 0.1)',
+    backgroundColor: theme.withAlpha(colors.primary, 0.1),
     justifyContent: 'center',
     alignItems: 'center',
   },

@@ -32,7 +32,7 @@ export function CategoryNameField({ value, onChangeText }: NameFieldProps) {
         onBlur={() => setFocused(false)}
         maxLength={100}
         placeholder="e.g. Specialty Coffee, SaaS, Uber"
-        placeholderTextColor="rgba(134, 148, 138, 0.4)"
+        placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
         selectionColor={colors.primary}
         cursorColor={colors.primary}
         returnKeyType="done"
@@ -72,7 +72,7 @@ const nameFieldStyles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     borderRadius: borderRadius.xl,
     borderWidth: 2,
-    borderColor: 'rgba(78, 222, 163, 0.35)',
+    borderColor: theme.withAlpha(colors.primary, 0.35),
   },
 });
 
@@ -110,7 +110,7 @@ const parentRowStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: 'rgba(60, 74, 66, 0.3)',
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.3),
   },
   left: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   label: {
@@ -167,7 +167,7 @@ const iconPreviewStyles = StyleSheet.create({
     backgroundColor: colors.surfaceContainerHigh,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 25 },
     shadowOpacity: 0.25,
     shadowRadius: 25,
@@ -209,7 +209,7 @@ export function CategoryBudgetField({ value, onChangeText, error }: BudgetFieldP
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             placeholder="0.00"
-            placeholderTextColor="rgba(134, 148, 138, 0.35)"
+            placeholderTextColor={theme.withAlpha(colors.outline, 0.35)}
             keyboardType="decimal-pad"
             returnKeyType="done"
             selectionColor={colors.primary}
@@ -233,7 +233,7 @@ const budgetFieldStyles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   containerFocused: {
     backgroundColor: colors.surfaceContainer,

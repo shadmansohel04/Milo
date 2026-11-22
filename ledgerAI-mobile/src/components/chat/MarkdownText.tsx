@@ -46,7 +46,7 @@ function renderInline(text: string, baseStyle: any, keyPrefix: string): React.Re
 }
 
 /**
- * Native, zero-dependency Markdown renderer for Marty's chat bubbles.
+ * Native, zero-dependency Markdown renderer for Milo's chat bubbles.
  * Supports paragraphs, bulleted lists (*, -, •), numbered lists (1.), headings (#), and inline bold/italic.
  */
 export default function MarkdownText({ content }: MarkdownTextProps) {

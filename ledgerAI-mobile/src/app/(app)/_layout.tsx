@@ -1,24 +1,25 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useColorScheme, View } from 'react-native';
+import { View } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 export const unstable_settings = {
   initialRouteName: '(home)',
 };
 
 export default function AppLayout() {
-  const colorScheme = useColorScheme();
-  const activeColor = colorScheme === 'dark' ? '#fff' : '#000';
-  
-  const themeGreen = '#10B981'; 
+  const theme = useTheme();
 
   return (
     <Tabs
       initialRouteName="(home)"
       screenOptions={{
-        headerShown: false, 
-        tabBarActiveTintColor: activeColor,
+        headerShown: false,
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.outline,
         tabBarStyle: {
+          backgroundColor: theme.surfaceContainer,
+          borderTopColor: theme.outlineVariant,
         },
       }}
     >
@@ -33,27 +34,27 @@ export default function AppLayout() {
       />
 
       <Tabs.Screen
-        name="marty"
+        name="milo"
         options={{
-          title: 'Marty',
-          tabBarLabel: () => null, 
-          tabBarIcon: ({ focused }) => (
+          title: 'Milo',
+          tabBarLabel: () => null,
+          tabBarIcon: () => (
             <View
               style={{
-                backgroundColor: themeGreen,
+                backgroundColor: theme.primaryContainer,
                 width: 54,
                 height: 54,
                 borderRadius: 30,
                 justifyContent: 'center',
                 alignItems: 'center',
-                shadowColor: themeGreen,
+                shadowColor: theme.primaryContainer,
                 shadowOffset: { width: 0, height: 2 },
                 shadowOpacity: 0.25,
                 shadowRadius: 3,
                 elevation: 3,
               }}
             >
-              <Ionicons name="sparkles" size={22} color="#ffffff" />
+              <Ionicons name="sparkles" size={22} color={theme.onPrimaryContainer} />
             </View>
           ),
         }}
@@ -78,7 +79,6 @@ export default function AppLayout() {
           ),
         }}
       />
-
     </Tabs>
   );
 }

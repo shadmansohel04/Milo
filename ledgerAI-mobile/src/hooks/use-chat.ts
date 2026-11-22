@@ -29,7 +29,7 @@ export function useChat() {
         content: m.text,
       }));
 
-      const assistantMessageId = `marty-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      const assistantMessageId = `milo-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
       let targetText = '';
       let assistantBubbleCreated = false;
       let finalActions: ChatAction[] = [];
@@ -44,7 +44,7 @@ export function useChat() {
             ),
             {
               id: assistantMessageId,
-              sender: 'marty',
+              sender: 'milo',
               text: '',
               timestamp: new Date().toISOString(),
               isThinking: true,
@@ -62,7 +62,7 @@ export function useChat() {
             ),
             {
               id: assistantMessageId,
-              sender: 'marty',
+              sender: 'milo',
               text: currentText,
               timestamp: new Date().toISOString(),
               isThinking: false,
@@ -127,11 +127,11 @@ export function useChat() {
         );
 
         const specificError =
-          err?.message || 'An unexpected error occurred while communicating with Marty.';
+          err?.message || 'An unexpected error occurred while communicating with Milo.';
 
         const errorMessage: ChatMessage = {
           id: `error-${Date.now()}`,
-          sender: 'marty',
+          sender: 'milo',
           text: specificError,
           timestamp: new Date().toISOString(),
         };

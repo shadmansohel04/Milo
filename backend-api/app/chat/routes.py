@@ -12,7 +12,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 @router.post("")
-async def chat_with_marty(
+async def chat_with_milo(
   body: ChatRequest,
   current_user: CurrentUser,
   credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],

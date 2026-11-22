@@ -33,9 +33,9 @@ export default function NetWorthCard({
       <Svg style={styles.glow} pointerEvents="none">
         <Defs>
           <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
-            <Stop offset="0%" stopColor="#4EDEA3" stopOpacity={0.22} />
-            <Stop offset="60%" stopColor="#4EDEA3" stopOpacity={0.06} />
-            <Stop offset="100%" stopColor="#4EDEA3" stopOpacity={0} />
+            <Stop offset="0%" stopColor={theme.colors.primary} stopOpacity={0.22} />
+            <Stop offset="60%" stopColor={theme.colors.primary} stopOpacity={0.06} />
+            <Stop offset="100%" stopColor={theme.colors.primary} stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#glow)" />
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: theme.colors.borderSubtle,
   },
   glow: {
     position: 'absolute',

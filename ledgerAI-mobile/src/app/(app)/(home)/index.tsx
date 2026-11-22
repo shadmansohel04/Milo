@@ -3,7 +3,8 @@ import { Button, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Te
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
-import theme from '@/constants/theme';
+import theme, { withAlpha } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/context/auth';
 import PrimaryActionButton from '@/components/shared/PrimaryActionButton';
 import type { LinkExit } from 'react-native-plaid-link-sdk';
@@ -65,7 +66,7 @@ export default function AppHomeScreen() {
       percentage: 75,
       iconName: 'restaurant',
       iconColor: theme.colors.error,
-      iconBgColor: 'rgba(255, 180, 171, 0.15)',
+      iconBgColor: withAlpha(theme.colors.error, 0.15),
       progressColor: theme.colors.error,
     },
     {
@@ -77,7 +78,7 @@ export default function AppHomeScreen() {
       percentage: 80,
       iconName: 'shopping-bag',
       iconColor: theme.colors.primary,
-      iconBgColor: 'rgba(78, 222, 163, 0.15)',
+      iconBgColor: withAlpha(theme.colors.primary, 0.15),
       progressColor: theme.colors.primary,
     },
     {
@@ -89,7 +90,7 @@ export default function AppHomeScreen() {
       percentage: 60,
       iconName: 'directions-car',
       iconColor: theme.colors.secondary,
-      iconBgColor: 'rgba(149, 211, 186, 0.15)',
+      iconBgColor: withAlpha(theme.colors.secondary, 0.15),
       progressColor: theme.colors.secondary,
     },
     {
@@ -101,7 +102,7 @@ export default function AppHomeScreen() {
       percentage: 60,
       iconName: 'local-movies',
       iconColor: theme.colors.tertiary,
-      iconBgColor: 'rgba(69, 223, 164, 0.15)',
+      iconBgColor: withAlpha(theme.colors.tertiary, 0.15),
       progressColor: theme.colors.tertiary,
     }
   ]);
@@ -116,7 +117,7 @@ export default function AppHomeScreen() {
       percentage: 0,
       iconName: 'flight',
       iconColor: theme.colors.primary,
-      iconBgColor: 'rgba(78, 222, 163, 0.15)',
+      iconBgColor: withAlpha(theme.colors.primary, 0.15),
       progressColor: theme.colors.primary,
     };
     setBudgets((prev) => [...prev, newBudget]);

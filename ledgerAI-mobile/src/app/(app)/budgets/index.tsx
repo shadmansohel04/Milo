@@ -114,7 +114,7 @@ export default function BudgetsScreen() {
 
         {error ? (
           <View style={styles.errorCard}>
-            <MaterialIcons name="error-outline" size={24} color={colors.error ?? '#ef4444'} />
+            <MaterialIcons name="error-outline" size={24} color={colors.error} />
             <Text style={styles.errorText}>{error}</Text>
             <Pressable style={styles.retryBtn} onPress={() => fetchBudgets()}>
               <Text style={styles.retryText}>Retry</Text>
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   },
   btnSecondary: {
     backgroundColor: colors.surfaceContainerHigh,
-    shadowColor: '#000',
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 2,
@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
   },
   btnPrimary: {
     backgroundColor: colors.primaryContainer,
-    shadowColor: '#10b981',
+    shadowColor: colors.primaryContainer,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.3,
     shadowRadius: 10,

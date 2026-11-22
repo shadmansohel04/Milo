@@ -49,7 +49,7 @@ export default function AmountField({
           onFocus={() => setFocused(true)}
           onBlur={handleBlur}
           placeholder="0.00"
-          placeholderTextColor="rgba(134, 148, 138, 0.35)"
+          placeholderTextColor={theme.withAlpha(colors.outline, 0.35)}
           keyboardType="decimal-pad"
           returnKeyType="done"
           selectionColor={colors.primary}

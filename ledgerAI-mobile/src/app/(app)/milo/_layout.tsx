@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-export default function MartyLayout() {
+export default function MiloLayout() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />

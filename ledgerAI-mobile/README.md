@@ -1,6 +1,6 @@
-# LedgerAI Mobile Application
+# Milo Mobile Application
 
-The frontend client for LedgerAI, built with **React Native**, **Expo SDK 54+**, and **Expo Router**. Provides expense tracking, category budgeting, Plaid bank synchronization, and conversational financial assistance on iOS, Android, and Web.
+The frontend client for Milo, built with **React Native**, **Expo SDK 54+**, and **Expo Router**. Provides expense tracking, category budgeting, Plaid bank synchronization, and conversational financial assistance on iOS, Android, and Web.
 
 ## Features
 
@@ -8,7 +8,7 @@ The frontend client for LedgerAI, built with **React Native**, **Expo SDK 54+**,
 - **Dashboard & Spending Feed:** View recent activity, net worth cards, and combined manual/Plaid transactions.
 - **Budget Tracking:** Category budget progress bars, category breakdown summaries, and custom category management.
 - **Plaid Link:** Connect bank accounts securely in sandbox mode via `react-native-plaid-link-sdk`.
-- **Marty (AI Advisor):** Direct tab access to the AI financial assistant.
+- **Milo (AI Advisor):** Direct tab access to the AI financial assistant.
 
 ## Quick start
 
@@ -88,7 +88,7 @@ ledgerAI-mobile/
 │   │   └── (app)/            # Authenticated tab navigation
 │   │       ├── (home)/       # Home dashboard, expense feeds & edit screen
 │   │       ├── (budgets)/    # Budget overview & category management
-│   │       ├── (marty)/      # AI Advisor tab
+│   │       ├── (milo)/       # AI Advisor tab
 │   │       └── add-expense.tsx # Modal / screen for manual expense entry
 │   ├── components/           # Reusable UI cards, forms & themed widgets
 │   ├── constants/            # Theme tokens, spacing, colors & typography

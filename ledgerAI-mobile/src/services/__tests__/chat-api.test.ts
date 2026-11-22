@@ -73,7 +73,7 @@ describe('streamChatMessage & sendChatMessage SSE service', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.EXPO_PUBLIC_API_URL = 'http://test-api.ledgerai.local';
+    process.env.EXPO_PUBLIC_API_URL = 'http://test-api.milo.local';
   });
 
   afterEach(() => {

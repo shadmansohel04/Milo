@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: 'rgba(60, 74, 66, 0.3)',
+    borderColor: theme.withAlpha(colors.outlineVariant, 0.3),
   },
   left: {
     flexDirection: 'row',
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.md,
@@ -220,8 +220,8 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xxl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    shadowColor: '#000',
+    borderColor: colors.borderSubtle,
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.5,
     shadowRadius: 20,
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.lg,
   },
   optionItemActive: {
-    backgroundColor: 'rgba(78, 222, 163, 0.12)',
+    backgroundColor: theme.withAlpha(colors.primary, 0.12),
   },
   optionLeft: {
     flexDirection: 'row',
@@ -266,7 +266,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   customBadge: {
-    backgroundColor: 'rgba(78, 222, 163, 0.15)',
+    backgroundColor: theme.withAlpha(colors.primary, 0.15),
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: borderRadius.sm,

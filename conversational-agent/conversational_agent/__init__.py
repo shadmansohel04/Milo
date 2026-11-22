@@ -1,1 +1,1 @@
-"""LedgerAI conversational agent application."""
+"""Milo conversational agent application."""

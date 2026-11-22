@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "ledgerAI-mobile",
-    "slug": "ledgerAI-mobile",
+    "name": "Milo",
+    "slug": "milo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "ledgerai-mobile",
+    "scheme": "milo",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.shadman2354.ledgerAImobile",
+      "bundleIdentifier": "com.shadman2354.milo",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }

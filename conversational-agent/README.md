@@ -1,14 +1,14 @@
-# LedgerAI Conversational Agent
+# Milo Conversational Agent
 
-A voice- and text-capable AI financial advisor named **Marty**, powered by Pydantic AI, Google Gemini, and Deepgram. The agent connects to the LedgerAI backend API to inspect spending, accounts, net worth, and monthly budgets for the authenticated user.
+A voice- and text-capable AI financial advisor named **Milo**, powered by Pydantic AI, Google Gemini, and Deepgram. The agent connects to the Milo backend API to inspect spending, accounts, net worth, and monthly budgets for the authenticated user.
 
 ## Features
 
 - **Text & Voice Options:**
   - Interactive CLI text chat (`python main.py`).
   - Low-latency end-to-end multimodal speech-to-speech (`python main.py --voice`).
-  - **Non-multimodal pipeline (`python main.py --voice --nomodal`):** Deepgram Nova-2 (STT) + Marty Agent (Gemini Flash) + Deepgram Aura (TTS) for ultra-low latency, natural conversational audio, and fractions of a cent per turn.
-- **Read-Only Financial Intelligence:** Integrates with LedgerAI backend endpoints:
+  - **Non-multimodal pipeline (`python main.py --voice --nomodal`):** Deepgram Nova-2 (STT) + Milo Agent (Gemini Flash) + Deepgram Aura (TTS) for ultra-low latency, natural conversational audio, and fractions of a cent per turn.
+- **Read-Only Financial Intelligence:** Integrates with Milo backend endpoints:
   - `GET /expenses` (Spending feed)
   - `GET /categories` (Category hierarchy)
   - `GET /plaid/accounts` (Bank & credit accounts)
@@ -59,7 +59,7 @@ API_BASE_URL=http://127.0.0.1:8000
    python main.py
    ```
 
-3. **Non-Multimodal Voice (Deepgram STT -> Marty -> Deepgram TTS):**
+3. **Non-Multimodal Voice (Deepgram STT -> Milo -> Deepgram TTS):**
    ```powershell
    python main.py --voice --nomodal
    ```
@@ -77,7 +77,7 @@ conversational-agent/
 │   ├── __init__.py
 │   ├── agent.py          # Pydantic AI agent, tool definitions, & context builder
 │   ├── cli.py            # Interactive text conversation loop
-│   ├── nomodal_voice.py  # Deepgram STT -> Marty Agent -> Deepgram Aura TTS pipeline
+│   ├── nomodal_voice.py  # Deepgram STT -> Milo Agent -> Deepgram Aura TTS pipeline
 │   └── voice.py          # Realtime multimodal speech-to-speech session
 ├── main.py               # CLI entry point (--voice, --nomodal)
 ├── requirements.txt      # Dependencies

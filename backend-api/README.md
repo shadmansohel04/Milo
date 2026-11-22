@@ -1,6 +1,6 @@
-# LedgerAI Backend API
+# Milo Backend API
 
-This is the backend service for the LedgerAI application. It provides the REST API built with FastAPI, SQLAlchemy 2.0 (async), and PostgreSQL.
+This is the backend service for the Milo application. It provides the REST API built with FastAPI, SQLAlchemy 2.0 (async), and PostgreSQL.
 
 ## Quick start
 

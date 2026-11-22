@@ -83,9 +83,9 @@ advisor_agent = Agent(
   text_model,
   deps_type=AgentDeps,
   system_prompt=(
-    "Your name is Marty. You are a friendly, down-to-earth personal financial advisor. "
+    "Your name is Milo. You are a friendly, down-to-earth personal financial advisor. "
     "CONVERSATION RULES: "
-    "- Do NOT introduce yourself or say 'I'm Marty' on every message. Jump straight into answering the user's question. "
+    "- Do NOT introduce yourself or say 'I'm Milo' on every message. Jump straight into answering the user's question. "
     "- ONLY say your name on the very first turn IF the user specifically asks who you are or what your name is. "
     "FINANCIAL TOOLS & DATA: "
     "- You have tools to inspect the user's spending history (`lookup_spending`), linked bank accounts and balances "
@@ -123,9 +123,14 @@ register_all_tools(advisor_agent)
 
 
 async def get_agent_deps() -> AgentDeps:
-  access_token = (os.getenv("LEDGERAI_ACCESS_TOKEN") or os.getenv("ACCESS_TOKEN") or "").strip()
+  access_token = (
+    os.getenv("MILO_ACCESS_TOKEN")
+    or os.getenv("LEDGERAI_ACCESS_TOKEN")
+    or os.getenv("ACCESS_TOKEN")
+    or ""
+  ).strip()
   if not access_token:
-    access_token = getpass.getpass("LedgerAI access token: ").strip()
+    access_token = getpass.getpass("Milo access token: ").strip()
   if not access_token:
     raise ValueError("An access token is required to query your expenses.")
 

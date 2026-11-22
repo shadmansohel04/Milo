@@ -50,7 +50,7 @@ async def run_nomodal_voice() -> None:
   user_utterance_parts: list[str] = []
   utterance_queue: asyncio.Queue[str] = asyncio.Queue()
 
-  print(f"\n🎙️ Voice Ready (Non-multimodal: Deepgram {stt_model} -> Marty -> {tts_model})!")
+  print(f"\n🎙️ Voice Ready (Non-multimodal: Deepgram {stt_model} -> Milo -> {tts_model})!")
   print("Speak into your microphone. Say 'quit' or press Ctrl+C to stop.\n")
 
   dg_ws_url = (
@@ -114,12 +114,12 @@ async def run_nomodal_voice() -> None:
           print(f"\nYou: {user_text}")
 
           if user_text.lower().strip() in ("quit", "exit", "goodbye"):
-            print("Marty: Goodbye! Have a great day.")
+            print("Milo: Goodbye! Have a great day.")
             await speak_tts("Goodbye! Have a great day.", http_client, api_key, tts_model, speaker_stream)
             sys.exit(0)
 
           try:
-            print("Marty: thinking...")
+            print("Milo: thinking...")
             result = await advisor_agent.run(
               user_text,
               deps=deps,
@@ -127,7 +127,7 @@ async def run_nomodal_voice() -> None:
               usage_limits=safety_limits,
             )
             response_text = result.output
-            print(f"Marty: {response_text}\n")
+            print(f"Milo: {response_text}\n")
             history = result.all_messages()
 
             await speak_tts(response_text, http_client, api_key, tts_model, speaker_stream)

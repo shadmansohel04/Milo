@@ -1,6 +1,84 @@
 import { TextStyle } from 'react-native';
 
-export const colors = {
+export type ThemeColors = {
+  // Primary
+  primary: string;
+  onPrimary: string;
+  primaryContainer: string;
+  onPrimaryContainer: string;
+  primaryFixed: string;
+  primaryFixedDim: string;
+  onPrimaryFixed: string;
+  onPrimaryFixedVariant: string;
+  inversePrimary: string;
+
+  // Secondary
+  secondary: string;
+  onSecondary: string;
+  secondaryContainer: string;
+  onSecondaryContainer: string;
+  secondaryFixed: string;
+  secondaryFixedDim: string;
+  onSecondaryFixed: string;
+  onSecondaryFixedVariant: string;
+
+  // Tertiary
+  tertiary: string;
+  onTertiary: string;
+  tertiaryContainer: string;
+  onTertiaryContainer: string;
+  tertiaryFixed: string;
+  tertiaryFixedDim: string;
+  onTertiaryFixed: string;
+  onTertiaryFixedVariant: string;
+
+  // Surface & Background
+  background: string;
+  onBackground: string;
+  surface: string;
+  surfaceDim: string;
+  surfaceBright: string;
+  surfaceContainerLowest: string;
+  surfaceContainerLow: string;
+  surfaceContainer: string;
+  surfaceContainerHigh: string;
+  surfaceContainerHighest: string;
+  surfaceVariant: string;
+  onSurface: string;
+  onSurfaceVariant: string;
+  surfaceTint: string;
+  inverseSurface: string;
+  inverseOnSurface: string;
+
+  // Outline & Error
+  outline: string;
+  outlineVariant: string;
+  error: string;
+  errorText: string;
+  onError: string;
+  errorContainer: string;
+  onErrorContainer: string;
+
+  // Extended Semantic Design Tokens
+  scrim: string;
+  shadow: string;
+  borderSubtle: string;
+  borderFaint: string;
+  surfaceTranslucent: string;
+  onBrand: string;
+  link: string;
+  errorMuted: string;
+  errorBorder: string;
+  transparent: string;
+};
+
+export type ThemeColor = keyof ThemeColors;
+export type ColorScheme = 'light' | 'dark';
+
+/**
+ * Material Design 3 Dark Theme Palette for Milo
+ */
+export const darkColors: ThemeColors = {
   // Primary
   primary: '#4edea3',
   onPrimary: '#003824',
@@ -58,9 +136,139 @@ export const colors = {
   onError: '#690005',
   errorContainer: '#93000a',
   onErrorContainer: '#ffdad6',
+
+  // Extended Semantic Design Tokens
+  scrim: 'rgba(0, 0, 0, 0.75)',
+  shadow: '#000000',
+  borderSubtle: 'rgba(255, 255, 255, 0.08)',
+  borderFaint: 'rgba(255, 255, 255, 0.04)',
+  surfaceTranslucent: 'rgba(16, 20, 24, 0.85)',
+  onBrand: '#ffffff',
+  link: '#4edea3',
+  errorMuted: 'rgba(186, 26, 26, 0.12)',
+  errorBorder: 'rgba(239, 68, 68, 0.3)',
+  transparent: 'transparent',
 } as const;
 
-export type ThemeColor = keyof typeof colors;
+/**
+ * Material Design 3 Light Theme Palette for Milo
+ */
+export const lightColors: ThemeColors = {
+  // Primary
+  primary: '#006c49',
+  onPrimary: '#ffffff',
+  primaryContainer: '#6ffbbe',
+  onPrimaryContainer: '#002113',
+  primaryFixed: '#6ffbbe',
+  primaryFixedDim: '#4edea3',
+  onPrimaryFixed: '#002113',
+  onPrimaryFixedVariant: '#005236',
+  inversePrimary: '#4edea3',
+
+  // Secondary
+  secondary: '#4c6358',
+  onSecondary: '#ffffff',
+  secondaryContainer: '#ceebd9',
+  onSecondaryContainer: '#072017',
+  secondaryFixed: '#b0f0d6',
+  secondaryFixedDim: '#95d3ba',
+  onSecondaryFixed: '#002117',
+  onSecondaryFixedVariant: '#0b513d',
+
+  // Tertiary
+  tertiary: '#3d6473',
+  onTertiary: '#ffffff',
+  tertiaryContainer: '#c1e9fb',
+  onTertiaryContainer: '#001f29',
+  tertiaryFixed: '#68fcbf',
+  tertiaryFixedDim: '#45dfa4',
+  onTertiaryFixed: '#002114',
+  onTertiaryFixedVariant: '#005137',
+
+  // Surface & Background
+  background: '#f5f7f5',
+  onBackground: '#191c1a',
+  surface: '#f5f7f5',
+  surfaceDim: '#d8dcd7',
+  surfaceBright: '#f5f7f5',
+  surfaceContainerLowest: '#ffffff',
+  surfaceContainerLow: '#eff3ef',
+  surfaceContainer: '#e9ede9',
+  surfaceContainerHigh: '#e3e7e3',
+  surfaceContainerHighest: '#dde2de',
+  surfaceVariant: '#dde5df',
+  onSurface: '#191c1a',
+  onSurfaceVariant: '#414943',
+  surfaceTint: '#006c49',
+  inverseSurface: '#2e312f',
+  inverseOnSurface: '#eff1ed',
+
+  // Outline & Error
+  outline: '#717973',
+  outlineVariant: '#c1c9c3',
+  error: '#ba1a1a',
+  errorText: '#ba1a1a',
+  onError: '#ffffff',
+  errorContainer: '#ffdad6',
+  onErrorContainer: '#410002',
+
+  // Extended Semantic Design Tokens
+  scrim: 'rgba(0, 0, 0, 0.45)',
+  shadow: '#000000',
+  borderSubtle: 'rgba(0, 0, 0, 0.08)',
+  borderFaint: 'rgba(0, 0, 0, 0.04)',
+  surfaceTranslucent: 'rgba(245, 247, 245, 0.88)',
+  onBrand: '#ffffff',
+  link: '#006c49',
+  errorMuted: 'rgba(186, 26, 26, 0.08)',
+  errorBorder: 'rgba(186, 26, 26, 0.25)',
+  transparent: 'transparent',
+} as const;
+
+/**
+ * Backward compatibility: default colors pointer (defaults to dark palette)
+ */
+export const colors = darkColors;
+
+/**
+ * Helper to get theme tokens for a given scheme
+ */
+export function getTheme(scheme?: 'light' | 'dark' | null): ThemeColors {
+  return scheme === 'light' ? lightColors : darkColors;
+}
+
+/**
+ * Helper to produce rgba color strings from any hex/rgb color token with dynamic opacity.
+ * Allows switching base color schemes without breaking opacity tints.
+ */
+export function withAlpha(color: string, alpha: number): string {
+  if (!color) return `rgba(0, 0, 0, ${alpha})`;
+
+  if (color === 'transparent') return 'transparent';
+
+  if (color.startsWith('rgba') || color.startsWith('rgb')) {
+    const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (match) {
+      return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${alpha})`;
+    }
+    return color;
+  }
+
+  let hex = color.replace('#', '');
+  if (hex.length === 3) {
+    hex = hex.split('').map((char) => char + char).join('');
+  }
+
+  if (hex.length === 6) {
+    const num = parseInt(hex, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  return color;
+}
 
 /**
  * Converted from rem to unitless pixels (1rem = 16px)
@@ -140,6 +348,18 @@ export const typography: Record<string, TextStyle> = {
     letterSpacing: -0.18, // -0.01em * 18
     fontWeight: '600',
   },
+  titleMd: {
+    fontFamily: fontFamilies.jakarta,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: '600',
+  },
+  titleSm: {
+    fontFamily: fontFamilies.jakarta,
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '600',
+  },
   metricDisplay: {
     fontFamily: fontFamilies.jakarta,
     fontSize: 36,
@@ -200,10 +420,14 @@ export const typography: Record<string, TextStyle> = {
 
 export const theme = {
   colors,
+  darkColors,
+  lightColors,
   spacing,
   borderRadius,
   fontFamilies,
   typography,
+  withAlpha,
+  getTheme,
 } as const;
 
 export type AppTheme = typeof theme;

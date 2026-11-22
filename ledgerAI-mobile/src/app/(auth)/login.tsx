@@ -105,8 +105,7 @@ export default function LoginScreen() {
               />
             </View>
             <View style={styles.titleRow}>
-              <Text style={styles.title}>Ledger</Text>
-              <Text style={[styles.title, styles.titleAccent]}>AI</Text>
+              <Text style={styles.title}>Milo</Text>
             </View>
             <Text style={styles.subtitle}>Your Wealth, your way.</Text>
           </View>
@@ -176,14 +175,14 @@ const styles = StyleSheet.create({
     width: 88,
     height: 88,
     borderRadius: 28,
-    backgroundColor: '#1a2230',
+    backgroundColor: theme.colors.surfaceContainer,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: theme.spacing.sm,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: 'rgba(145, 255, 227, 0.5)',
-    shadowColor: '#5de4c7',
+    borderColor: theme.withAlpha(theme.colors.primaryFixed, 0.5),
+    shadowColor: theme.colors.primaryFixed,
     shadowOpacity: 0.35,
     shadowRadius: 18,
     shadowOffset: { width: 0, height: 0 },

@@ -79,7 +79,7 @@ export function createSseParser(onEvent: (ev: ParsedEvent) => void) {
 }
 
 /**
- * Send a message to Marty the AI Financial Advisor via Server-Sent Events (SSE).
+ * Send a message to Milo the AI Financial Advisor via Server-Sent Events (SSE).
  * Streams token deltas in real-time, with strict error propagation and no fallbacks.
  */
 export async function streamChatMessage(

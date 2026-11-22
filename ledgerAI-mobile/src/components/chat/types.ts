@@ -1,4 +1,4 @@
-export type MessageSender = 'user' | 'marty';
+export type MessageSender = 'user' | 'milo';
 
 export type MessageStatus = 'sending' | 'sent' | 'error';
 

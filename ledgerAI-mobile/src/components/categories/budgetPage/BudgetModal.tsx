@@ -265,7 +265,7 @@ export default function BudgetModal({
                       value={searchQuery}
                       onChangeText={setSearchQuery}
                       placeholder="Search categories..."
-                      placeholderTextColor="rgba(134, 148, 138, 0.4)"
+                      placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
                       style={styles.searchInput}
                       autoCapitalize="none"
                       returnKeyType="done"
@@ -358,7 +358,7 @@ export default function BudgetModal({
                     value={amount}
                     onChangeText={setAmount}
                     placeholder="0.00"
-                    placeholderTextColor="rgba(134, 148, 138, 0.35)"
+                    placeholderTextColor={theme.withAlpha(colors.outline, 0.35)}
                     keyboardType="decimal-pad"
                     returnKeyType="done"
                     selectionColor={colors.primary}
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.md,
@@ -436,8 +436,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    shadowColor: '#000',
+    borderColor: colors.borderSubtle,
+    shadowColor: colors.shadow,
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.5,
     shadowRadius: 20,
@@ -469,12 +469,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: colors.errorMuted,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: borderRadius.lg,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderColor: colors.errorBorder,
   },
   errorText: {
     ...typography.bodySm,
@@ -541,10 +541,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.04)',
+    borderBottomColor: colors.borderFaint,
   },
   categoryItemSelected: {
-    backgroundColor: 'rgba(78, 222, 163, 0.12)',
+    backgroundColor: theme.withAlpha(colors.primary, 0.12),
   },
   categoryItemLeft: {
     flexDirection: 'row',
@@ -561,7 +561,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   customBadge: {
-    backgroundColor: 'rgba(78, 222, 163, 0.15)',
+    backgroundColor: theme.withAlpha(colors.primary, 0.15),
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: borderRadius.sm,
@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   hasBudgetBadge: {
-    backgroundColor: colors.surfaceContainerLowest ?? '#121212',
+    backgroundColor: colors.surfaceContainerLowest,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: borderRadius.sm,
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     height: 52,
     borderWidth: 1.5,
-    borderColor: 'transparent',
+    borderColor: colors.transparent,
   },
   currencyPrefix: {
     ...typography.headlineMd,
@@ -656,9 +656,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     height: 48,
     borderRadius: borderRadius.xl,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    backgroundColor: colors.errorMuted,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.3)',
+    borderColor: colors.errorBorder,
   },
   btnDeleteText: {
     ...typography.labelLg,

@@ -50,7 +50,7 @@ def test_post_link_token_sends_authenticated_user_and_returns_token(
   assert response.json() == {"link_token": "link-sandbox-token"}
   request = plaid_client.link_token_create.call_args.args[0]
   assert request.user.client_user_id == "123"
-  assert request.client_name == "LedgerAI"
+  assert request.client_name == "Milo"
   assert request.products == [Products("transactions")]
   assert request.country_codes == [CountryCode("US")]
   assert request.language == "en"

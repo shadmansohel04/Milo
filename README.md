@@ -1,15 +1,15 @@
-# LedgerAI
+# Milo
 
-**LedgerAI** is a comprehensive personal finance tracking system featuring a cross-platform mobile application, an asynchronous FastAPI backend service, and an intelligent conversational AI financial advisor powered by Google Gemini and Pydantic AI.
+**Milo** is a comprehensive personal finance tracking system featuring a cross-platform mobile application, an asynchronous FastAPI backend service, and an intelligent conversational AI financial advisor powered by Google Gemini and Pydantic AI.
 
 ---
 
 ## Architecture Overview
 
-LedgerAI is structured into three primary sub-projects:
+Milo is structured into three primary sub-projects:
 
 ```text
-LedgerAI/
+Milo/
 ├── backend-api/          # FastAPI service with PostgreSQL, SQLAlchemy, & Plaid integration
 ├── ledgerAI-mobile/      # React Native & Expo mobile client (iOS, Android, Web)
 └── conversational-agent/ # Pydantic AI financial advisor (Text CLI & Gemini Live voice)
@@ -19,7 +19,7 @@ LedgerAI/
 | :--- | :--- | :--- |
 | **Mobile Client** (`ledgerAI-mobile`) | React Native, Expo SDK, Expo Router, TypeScript | Intuitive dashboard, transaction logging, category budgets, and Plaid bank linking. |
 | **Backend API** (`backend-api`) | FastAPI, PostgreSQL, SQLAlchemy 2 (async), asyncpg, Plaid SDK | Authentication (JWT/Argon2), combined transaction feeds, category management, monthly budget aggregation, Plaid webhook processing. |
-| **AI Advisor** (`conversational-agent`) | Python, Pydantic AI, Google Gemini (Gemini Flash & Live), PyAudio | Realtime text and voice personal advisor ("Marty") providing spending inquiries and contextual affordability guidance. |
+| **AI Advisor** (`conversational-agent`) | Python, Pydantic AI, Google Gemini (Gemini Flash & Live), PyAudio | Realtime text and voice personal advisor ("Milo") providing spending inquiries and contextual affordability guidance. |
 
 ---
 
@@ -29,7 +29,7 @@ LedgerAI/
 - **Combined Spending Feed:** Real-time visibility into both manual expense entries and auto-synced Plaid bank transactions with search, pagination, and date filtering.
 - **Hierarchical Budgets & Categories:** System-wide and user-defined categories with customizable Material icons, parent/child relationships, and monthly budget allocations.
 - **Bank Synchronization:** Secure Plaid Link integration (sandbox mode) with encrypted access tokens and webhook update handlers.
-- **AI Financial Assistant (Marty):** Hands-free voice conversations and text chat that query live user expenses within verified budget constraints.
+- **AI Financial Assistant (Milo):** Hands-free voice conversations and text chat that query live user expenses within verified budget constraints.
 
 ---
 

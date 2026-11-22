@@ -46,7 +46,7 @@ export default function TypingIndicator() {
   return (
     <View style={styles.container}>
       <View style={styles.avatar}>
-        <Ionicons name="sparkles" size={14} color="#ffffff" />
+        <Ionicons name="sparkles" size={14} color={colors.onBrand} />
       </View>
       <View style={styles.bubble}>
         <Animated.View style={[styles.dot, { opacity: dot1 }]} />

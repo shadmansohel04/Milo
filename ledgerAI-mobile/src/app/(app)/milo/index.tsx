@@ -14,7 +14,7 @@ import ChatInputBar from '@/components/chat/ChatInputBar';
 import { useChat } from '@/hooks/use-chat';
 import type { ChatMessage } from '@/components/chat/types';
 
-export default function MartyChatScreen() {
+export default function MiloChatScreen() {
   const {
     messages,
     isGenerating,

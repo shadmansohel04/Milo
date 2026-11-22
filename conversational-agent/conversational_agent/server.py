@@ -21,7 +21,7 @@ env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(env_path)
 logger = logging.getLogger("conversational_agent.server")
 
-app = FastAPI(title="LedgerAI Conversational Agent Service", version="1.0.0")
+app = FastAPI(title="Milo Conversational Agent Service", version="1.0.0")
 
 app.add_middleware(
   CORSMiddleware,

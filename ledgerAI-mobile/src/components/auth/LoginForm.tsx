@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: theme.borderRadius.xl,
-    backgroundColor: 'rgba(186, 26, 26, 0.12)',
+    backgroundColor: theme.colors.errorMuted,
   },
   errorText: {
     flex: 1,

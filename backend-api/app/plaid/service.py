@@ -73,7 +73,7 @@ async def create_link_token(user_id: int) -> str:
   client = get_plaid_client()
   kwargs: dict[str, Any] = {
     "user": LinkTokenCreateRequestUser(client_user_id=str(user_id)),
-    "client_name": "LedgerAI",
+    "client_name": "Milo",
     "products": [Products("transactions")],
     "country_codes": [CountryCode("US")],
     "language": "en",
@@ -107,7 +107,7 @@ async def create_update_link_token(
 
   access_token = decrypt_access_token(item.access_token, get_access_token_cipher())
   request = LinkTokenCreateRequest(
-    client_name="LedgerAI",
+    client_name="Milo",
     user=LinkTokenCreateRequestUser(client_user_id=str(user_id)),
     country_codes=[CountryCode("US")],
     language="en",

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import { colors, spacing, borderRadius, typography } from '@/constants/theme';
+import theme, { colors, spacing, borderRadius, typography } from '@/constants/theme';
 import MarkdownText from './MarkdownText';
 import type { ChatMessage, ChatAction } from './types';
 
@@ -99,7 +99,7 @@ export default function ChatMessageBubble({
   return (
     <View style={styles.assistantContainer}>
       <View style={styles.avatar}>
-        <Ionicons name="sparkles" size={14} color="#ffffff" />
+        <Ionicons name="sparkles" size={14} color={colors.onBrand} />
       </View>
       <View style={styles.assistantContent}>
         <View style={styles.assistantBubble}>
@@ -156,7 +156,7 @@ const styles = StyleSheet.create({
   },
   userText: {
     ...typography.bodyMd,
-    color: '#ffffff',
+    color: colors.onBrand,
     lineHeight: 20,
   },
   userMeta: {
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   userTime: {
     ...typography.labelSm,
-    color: 'rgba(255, 255, 255, 0.75)',
+    color: theme.withAlpha(colors.onBrand, 0.75),
     fontSize: 10,
   },
   statusIcon: {

@@ -29,8 +29,8 @@ async def run_voice() -> None:
     deps=deps,
     usage_limits=safety_limits,
     instructions=(
-      "Your name is Marty, a friendly personal financial advisor. "
-      "CONVERSATION RULE: Do NOT say 'I'm Marty' or introduce yourself on every turn. Only state your name on the very first turn IF the user specifically asks who you are or what your name is. Jump straight into answering the user's question. "
+      "Your name is Milo, a friendly personal financial advisor. "
+      "CONVERSATION RULE: Do NOT say 'I'm Milo' or introduce yourself on every turn. Only state your name on the very first turn IF the user specifically asks who you are or what your name is. Jump straight into answering the user's question. "
       "NEVER say 'I don't have a name' or 'I am a large language model.' "
       "Use `lookup_spending` to fetch actual expenses before discussing spending. Never invent data. "
       "Always speak in plain conversational text. Never use Markdown formatting like asterisks (** or *), hashes (#), or bullets. "
@@ -39,7 +39,7 @@ async def run_voice() -> None:
   )
 
   async with realtime_advisor.session(handle_barge_in=True) as session:
-    print(f"🎙️ Speak to Marty ({model_name})! (Ctrl+C to quit)")
+    print(f"🎙️ Speak to Milo ({model_name})! (Ctrl+C to quit)")
 
     async def send_mic_audio() -> None:
       mic = pya.open(

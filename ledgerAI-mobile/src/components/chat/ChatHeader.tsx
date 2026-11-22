@@ -16,7 +16,7 @@ export default function ChatHeader({ onClearChat, messageCount }: ChatHeaderProp
     if (messageCount === 0) return;
     Alert.alert(
       'Clear Conversation',
-      'Are you sure you want to start a new chat with Marty?',
+      'Are you sure you want to start a new chat with Milo?',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Clear', style: 'destructive', onPress: onClearChat },
@@ -27,15 +27,15 @@ export default function ChatHeader({ onClearChat, messageCount }: ChatHeaderProp
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.xs }]}>
       <View style={styles.content}>
-        {/* Marty Avatar & Status */}
+        {/* Milo Avatar & Status */}
         <View style={styles.leftSection}>
           <View style={styles.avatar}>
-            <Ionicons name="sparkles" size={20} color="#ffffff" />
+            <Ionicons name="sparkles" size={20} color={colors.onBrand} />
             <View style={styles.activeDot} />
           </View>
           <View style={styles.titleColumn}>
             <View style={styles.nameRow}>
-              <Text style={styles.nameText}>Marty</Text>
+              <Text style={styles.nameText}>Milo</Text>
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>AI</Text>
               </View>

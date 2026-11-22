@@ -9,7 +9,7 @@ describe('MarkdownText component', () => {
   });
 
   it('renders a plain paragraph without markdown formatting', () => {
-    const element = MarkdownText({ content: 'Hello Marty!' });
+    const element = MarkdownText({ content: 'Hello Milo!' });
     expect(element).not.toBeNull();
     expect(element?.props.children).toHaveLength(1);
   });
