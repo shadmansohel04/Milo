@@ -11,6 +11,8 @@ from app.budgets.service.hierarchy import (
 from app.budgets.service.mutations import (
 	create_budget,
 	delete_budget,
+	get_user_overall_budget,
+	set_user_overall_budget,
 	update_budget,
 	upsert_budget,
 )
@@ -34,7 +36,9 @@ __all__ = [
 	"create_budget",
 	"delete_budget",
 	"get_budget",
+	"get_user_overall_budget",
 	"list_budgets",
+	"set_user_overall_budget",
 	"update_budget",
 	"upsert_budget",
 	"_fetch_budgets",

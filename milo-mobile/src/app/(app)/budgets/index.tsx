@@ -9,6 +9,8 @@ import SummaryCard from '@/components/categories/budgetPage/summaryCard';
 import BudgetGroup, { BudgetEditItem, BudgetAddItem } from '@/components/categories/budgetPage/budgetGroup';
 import { BudgetSkeletonContent } from '@/components/categories/budgetPage/BudgetSkeleton';
 import BudgetModal, { BudgetModalItem } from '@/components/categories/budgetPage/BudgetModal';
+import OverallBudgetModal from '@/components/categories/budgetPage/OverallBudgetModal';
+import { formatMoney } from '@/components/categories/budgetPage/format';
 import { getBudgetsSummary, BudgetSummary } from '@/services/budgets-api';
 
 export default function BudgetsScreen() {
@@ -21,6 +23,7 @@ export default function BudgetsScreen() {
   // Modal state
   const [modalVisible, setModalVisible] = useState(false);
   const [modalItem, setModalItem] = useState<BudgetModalItem | null>(null);
+  const [overallModalVisible, setOverallModalVisible] = useState(false);
 
   const router = useRouter();
 
@@ -126,6 +129,9 @@ export default function BudgetsScreen() {
               spent={summary?.total_spent ?? 0}
               limit={summary?.total_budget ?? 0}
               daysRemaining={summary?.days_remaining ?? 0}
+              allocated={summary?.allocated_budget}
+              unallocated={summary?.unallocated_budget}
+              onPressEdit={() => setOverallModalVisible(true)}
             />
 
             <View style={styles.groups}>
@@ -138,12 +144,29 @@ export default function BudgetsScreen() {
                     onAddBudget={handleAddBudgetForCategory}
                   />
                 ))
-              ) : !loading ? (
+              ) : !loading && (!summary?.uncategorized_spent || summary.uncategorized_spent <= 0) ? (
                 <View style={styles.emptyContainer}>
                   <MaterialIcons name="account-balance-wallet" size={48} color={colors.outline} />
                   <Text style={styles.emptyText}>No budgets found</Text>
                   <Text style={styles.emptySubText}>
                     Create your first budget to start tracking spending.
+                  </Text>
+                </View>
+              ) : null}
+
+              {summary?.uncategorized_spent && summary.uncategorized_spent > 0 ? (
+                <View style={styles.uncategorizedCard}>
+                  <View style={styles.uncategorizedLeft}>
+                    <View style={styles.uncategorizedIconBox}>
+                      <MaterialIcons name="help-outline" size={20} color={colors.outline} />
+                    </View>
+                    <View>
+                      <Text style={styles.uncategorizedTitle}>Uncategorized</Text>
+                      <Text style={styles.uncategorizedSubtitle}>Expenses without a category</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.uncategorizedAmount}>
+                    {formatMoney(summary.uncategorized_spent)}
                   </Text>
                 </View>
               ) : null}
@@ -178,6 +201,15 @@ export default function BudgetsScreen() {
         budget={modalItem}
         existingBudgetCategoryIds={existingBudgetCategoryIds}
         onClose={() => setModalVisible(false)}
+        onSuccess={() => fetchBudgets(true)}
+      />
+
+      {/* Edit Overall Budget Modal */}
+      <OverallBudgetModal
+        visible={overallModalVisible}
+        currentBudget={summary?.overall_budget ?? null}
+        allocatedBudget={summary?.allocated_budget ?? 0}
+        onClose={() => setOverallModalVisible(false)}
         onSuccess={() => fetchBudgets(true)}
       />
     </View>
@@ -250,4 +282,39 @@ const styles = StyleSheet.create({
   },
   emptyText: { ...typography.headlineSm, color: colors.onSurface },
   emptySubText: { ...typography.bodyMd, color: colors.outline, textAlign: 'center' },
+  uncategorizedCard: {
+    backgroundColor: colors.surfaceContainerLow,
+    borderRadius: borderRadius.xl,
+    padding: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  uncategorizedLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  uncategorizedIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: borderRadius.lg,
+    backgroundColor: colors.surfaceContainerHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uncategorizedTitle: {
+    ...typography.titleMediumMobile,
+    color: colors.onSurface,
+  },
+  uncategorizedSubtitle: {
+    ...typography.bodySm,
+    color: colors.outline,
+    marginTop: 1,
+  },
+  uncategorizedAmount: {
+    ...typography.titleMediumMobile,
+    color: colors.onSurface,
+    fontWeight: '600',
+  },
 });

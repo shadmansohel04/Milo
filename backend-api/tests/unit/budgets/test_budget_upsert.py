@@ -87,3 +87,28 @@ def test_upsert_budget_validation_missing_identifiers(client: TestClient):
 	response = client.post("/budgets/upsert", json={"amount": 50.0})
 	assert response.status_code == 422
 
+
+def test_get_overall_budget(monkeypatch: pytest.MonkeyPatch, client: TestClient):
+	monkeypatch.setattr(
+		routes,
+		"get_user_overall_budget",
+		AsyncMock(return_value=Decimal("3000.00")),
+	)
+
+	response = client.get("/budgets/overall")
+	assert response.status_code == 200
+	assert response.json()["monthly_budget"] == 3000.0
+
+
+def test_set_overall_budget(monkeypatch: pytest.MonkeyPatch, client: TestClient):
+	monkeypatch.setattr(
+		routes,
+		"set_user_overall_budget",
+		AsyncMock(return_value=Decimal("3500.00")),
+	)
+
+	response = client.put("/budgets/overall", json={"amount": 3500.0})
+	assert response.status_code == 200
+	assert response.json()["monthly_budget"] == 3500.0
+
+

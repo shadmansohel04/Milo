@@ -22,12 +22,19 @@ const BudgetGroupResponseSchema = z.object({
 
 const BudgetSummaryResponseSchema = z.object({
   month: z.string(),
+  overall_budget: z.number().nullable(),
+  allocated_budget: z.number(),
+  unallocated_budget: z.number(),
   total_budget: z.number(),
   total_spent: z.number(),
   total_remaining: z.number(),
   uncategorized_spent: z.number(),
   days_remaining: z.number(),
   groups: z.array(BudgetGroupResponseSchema),
+});
+
+const OverallBudgetResponseSchema = z.object({
+  monthly_budget: z.number().nullable(),
 });
 
 export const BudgetResponseSchema = z.object({
@@ -199,6 +206,23 @@ export async function updateBudget(
 export async function deleteBudget(budgetid: number): Promise<{ message: string }> {
   const result = await budgetRequest(`/budgets/${budgetid}`, DeleteResponseSchema, {
     method: 'DELETE',
+  });
+  notifyBudgetUpdates();
+  return result;
+}
+
+export type OverallBudgetResponse = z.infer<typeof OverallBudgetResponseSchema>;
+
+export async function getOverallBudget(): Promise<OverallBudgetResponse> {
+  return budgetRequest('/budgets/overall', OverallBudgetResponseSchema, {
+    method: 'GET',
+  });
+}
+
+export async function setOverallBudget(amount: number | null): Promise<OverallBudgetResponse> {
+  const result = await budgetRequest('/budgets/overall', OverallBudgetResponseSchema, {
+    method: 'PUT',
+    body: { amount },
   });
   notifyBudgetUpdates();
   return result;

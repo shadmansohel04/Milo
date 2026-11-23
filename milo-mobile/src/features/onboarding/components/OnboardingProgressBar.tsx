@@ -17,9 +17,10 @@ interface Props {
 }
 
 const STEP_PROGRESS_MAP: Record<OnboardingStep, number> = {
-  identity: 0.25,
-  password: 0.5,
-  bank_link: 0.75,
+  identity: 0.2,
+  password: 0.4,
+  bank_link: 0.6,
+  budget: 0.8,
   celebration: 1.0,
 };
 

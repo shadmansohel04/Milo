@@ -64,9 +64,23 @@ class BudgetGroupResponse(BaseModel):
 
 class BudgetSummaryResponse(BaseModel):
 	month: date  # first day of the month
+	overall_budget: float | None = None
+	allocated_budget: float = 0.0
+	unallocated_budget: float = 0.0
 	total_budget: float
 	total_spent: float
 	total_remaining: float
 	uncategorized_spent: float  # spending with no category yet; not in any budget
 	days_remaining: int
 	groups: list[BudgetGroupResponse]
+
+
+class OverallBudgetUpdate(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+
+
+class OverallBudgetResponse(BaseModel):
+	monthly_budget: float | None
+

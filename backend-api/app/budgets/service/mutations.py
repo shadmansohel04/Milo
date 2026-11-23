@@ -1,9 +1,11 @@
 from typing import Any
+from decimal import Decimal
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.models import User
 from app.budgets.models import Budget
 from app.budgets.schemas import BudgetCreate, BudgetUpdate, BudgetUpsert
 from app.budgets.service.exceptions import (
@@ -13,6 +15,38 @@ from app.budgets.service.exceptions import (
 from app.budgets.service.hierarchy import _enforce_hierarchy, _lock_user_budgets
 from app.budgets.service.reporting import _get_budget_item
 from app.category.models import Category
+
+
+async def _autoflex_overall_budget(db: AsyncSession, user_id: int) -> None:
+	"""If total category budgets exceed user's overall budget, bump overall budget."""
+	try:
+		user = await db.scalar(select(User).where(User.userid == user_id))
+		if not isinstance(user, User) or user.monthly_budget is None:
+			return
+		total_category = await db.scalar(
+			select(func.coalesce(func.sum(Budget.amount), 0)).where(Budget.userid == user_id)
+		)
+		if total_category and total_category > user.monthly_budget:
+			user.monthly_budget = total_category
+	except Exception:
+		# Fail-safe: autoflex failure shouldn't abort category budget mutations
+		pass
+
+
+async def get_user_overall_budget(db: AsyncSession, user_id: int) -> Decimal | None:
+	return await db.scalar(select(User.monthly_budget).where(User.userid == user_id))
+
+
+async def set_user_overall_budget(
+	db: AsyncSession, user_id: int, amount: Decimal | None
+) -> Decimal | None:
+	user = await db.scalar(select(User).where(User.userid == user_id))
+	if user is None:
+		return None
+	user.monthly_budget = amount
+	await db.commit()
+	await db.refresh(user)
+	return user.monthly_budget
 
 
 async def create_budget(
@@ -47,6 +81,8 @@ async def create_budget(
 			raise BudgetExistsError
 
 		budgetid = budget.budgetid
+		await _autoflex_overall_budget(db, user_id)
+		await _autoflex_overall_budget(db, user_id)
 		item = await _get_budget_item(db, user_id, budgetid)
 		await db.commit()
 		return item
@@ -86,6 +122,7 @@ async def update_budget(
 		budget.amount = data.amount
 		await db.flush()
 
+		await _autoflex_overall_budget(db, user_id)
 		item = await _get_budget_item(db, user_id, budgetid)
 		await db.commit()
 		return item
@@ -184,6 +221,7 @@ async def upsert_budget(
 			await db.flush()
 			budgetid = budget.budgetid
 
+		await _autoflex_overall_budget(db, user_id)
 		item = await _get_budget_item(db, user_id, budgetid)
 		await db.commit()
 		return item

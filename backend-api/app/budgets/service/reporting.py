@@ -2,12 +2,15 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Mapping
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.models import User
 from app.budgets.service.spend import (
 	_fetch_budgets,
 	_fetch_subcategories_spend,
 	_month_bounds,
+	_spend_subquery,
 	_uncategorized_spent,
 )
 from app.category.models import Category
@@ -88,7 +91,6 @@ async def list_budgets(
 	"""Summarize monthly category budgets, spending, and uncategorized expenses."""
 	start, end = _month_bounds(month)
 	rows = await _fetch_budgets(db, user_id, start, end)
-	uncategorized = await _uncategorized_spent(db, user_id, start, end)
 
 	parent_ids = {r["categoryid"] for r in rows}
 	subcategories = await _fetch_subcategories_spend(
@@ -96,20 +98,34 @@ async def list_budgets(
 	)
 	groups = _build_groups(rows, subcategories)
 
-	# Each group's limit/spent is exactly what counts toward the totals: children
-	# of a budgeted parent are already inside it, so nothing is double counted.
-	total_budget = sum((g["limit"] for g in groups), Decimal(0))
-	total_spent = sum((g["spent"] for g in groups), Decimal(0))
+	spend = _spend_subquery(user_id, start, end)
+	actual_total_spent = await db.scalar(
+		select(func.coalesce(func.sum(spend.c.amount), 0)).select_from(spend)
+	)
+	total_spent = Decimal(actual_total_spent or 0)
+
+	uncategorized = await _uncategorized_spent(db, user_id, start, end)
+	grouped_spent = sum((g["spent"] for g in groups), Decimal(0))
+	effective_uncategorized = max(uncategorized, total_spent - grouped_spent)
+
+	user_overall = await db.scalar(
+		select(User.monthly_budget).where(User.userid == user_id)
+	)
+	allocated_budget = sum((g["limit"] for g in groups), Decimal(0))
+	effective_overall = max(user_overall or Decimal(0), allocated_budget)
 
 	today = date.today()
 	days_remaining = (end - today).days if start <= today < end else 0
 
 	return {
 		"month": start,
-		"total_budget": float(total_budget),
+		"overall_budget": float(user_overall) if user_overall is not None else None,
+		"allocated_budget": float(allocated_budget),
+		"unallocated_budget": float(max(Decimal(0), effective_overall - allocated_budget)),
+		"total_budget": float(effective_overall),
 		"total_spent": float(total_spent),
-		"total_remaining": float(total_budget - total_spent),
-		"uncategorized_spent": float(uncategorized),
+		"total_remaining": float(effective_overall - total_spent),
+		"uncategorized_spent": float(effective_uncategorized),
 		"days_remaining": days_remaining,
 		"groups": [_group_out(g) for g in groups],
 	}

@@ -25,13 +25,14 @@ def _month_bounds(month: date | None) -> tuple[date, date]:
 
 
 def _spend_subquery(user_id: int, start: date, end: date) -> Subquery:
-	"""All of the user's signed transaction amounts in [start, end)."""
+	"""All of the user's expense transaction amounts in [start, end)."""
 	manual = select(
 		Expense.categoryid.label("categoryid"),
 		Expense.category_userid.label("category_userid"),
 		Expense.amount.label("amount"),
 	).where(
 		Expense.userid == user_id,
+		Expense.amount > 0,
 		Expense.spent_on >= start,
 		Expense.spent_on < end,
 	)
@@ -51,6 +52,8 @@ def _spend_subquery(user_id: int, start: date, end: date) -> Subquery:
 			PlaidTransaction.pending.is_(False),
 			PlaidTransaction.hidden.is_(False),
 			PlaidTransaction.is_transfer.is_(False),
+			PlaidTransaction.amount > 0,
+			PlaidTransaction.plaid_category_primary.is_distinct_from("INCOME"),
 			PlaidTransaction.transaction_date >= start,
 			PlaidTransaction.transaction_date < end,
 		)
@@ -65,9 +68,11 @@ async def _fetch_budgets(
 	end: date,
 	budgetid: int | None = None,
 ) -> list[Mapping[str, Any]]:
-	"""Fetch budget rows along with aggregate spending for the given date range.
+	"""Fetch parent category budget rows along with aggregate spending for the given date range.
 
-	A budget aggregates spending in its own category plus its direct subcategories.
+	A parent category aggregates spending in its own category plus its direct subcategories.
+	When budgetid is None, all budgeted categories plus unbudgeted categories with active spending
+	are returned.
 	"""
 	child = aliased(Category)
 	spend = _spend_subquery(user_id, start, end)
@@ -75,19 +80,20 @@ async def _fetch_budgets(
 	statement = (
 		select(
 			Budget.budgetid,
-			Budget.categoryid,
-			Budget.amount,
+			Category.categoryid,
+			func.coalesce(Budget.amount, Decimal(0)).label("amount"),
 			Category.parent_categoryid,
 			Category.name,
 			Category.icon,
 			func.coalesce(func.sum(spend.c.amount), 0).label("spent"),
 		)
-		.select_from(Budget)
-		.join(
-			Category,
+		.select_from(Category)
+		.outerjoin(
+			Budget,
 			and_(
-				Category.categoryid == Budget.categoryid,
-				Category.userid == Budget.category_userid,
+				Budget.categoryid == Category.categoryid,
+				Budget.category_userid == Category.userid,
+				Budget.userid == user_id,
 			),
 		)
 		.outerjoin(
@@ -95,8 +101,8 @@ async def _fetch_budgets(
 			and_(
 				child.userid.in_((0, user_id)),
 				or_(
-					child.categoryid == Budget.categoryid,
-					child.parent_categoryid == Budget.categoryid,
+					child.categoryid == Category.categoryid,
+					child.parent_categoryid == Category.categoryid,
 				),
 			),
 		)
@@ -107,10 +113,14 @@ async def _fetch_budgets(
 				spend.c.category_userid == child.userid,
 			),
 		)
-		.where(Budget.userid == user_id)
+		.where(
+			Category.parent_categoryid.is_(None),
+			Category.userid.in_((0, user_id)),
+		)
 		.group_by(
 			Budget.budgetid,
-			Budget.categoryid,
+			Category.categoryid,
+			Category.userid,
 			Budget.amount,
 			Category.parent_categoryid,
 			Category.name,
@@ -120,6 +130,13 @@ async def _fetch_budgets(
 	)
 	if budgetid is not None:
 		statement = statement.where(Budget.budgetid == budgetid)
+	else:
+		statement = statement.having(
+			or_(
+				Budget.budgetid.is_not(None),
+				func.coalesce(func.sum(spend.c.amount), 0) > 0,
+			)
+		)
 
 	result = await db.execute(statement)
 	return list(result.mappings().all())

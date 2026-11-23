@@ -20,6 +20,7 @@ import AnimatedStepWrapper from './components/AnimatedStepWrapper';
 import StepIdentity from './components/StepIdentity';
 import StepPassword from './components/StepPassword';
 import StepBankLink from './components/StepBankLink';
+import StepMonthlyBudget from './components/StepMonthlyBudget';
 import StepCelebration from './components/StepCelebration';
 import LoginFlipCard from './components/LoginFlipCard';
 import { useOnboardingState } from './hooks/useOnboardingState';
@@ -43,6 +44,8 @@ export default function OnboardingScreen() {
     submitCredentials,
     handleBankLinked,
     handleSkipBank,
+    handleBudgetSet,
+    handleSkipBudget,
     finalizeOnboarding,
   } = useOnboardingState();
 
@@ -59,8 +62,8 @@ export default function OnboardingScreen() {
         goBack();
         return true;
       }
-      // Once account is created (bank_link or celebration), prevent going back to account creation
-      if (step === 'bank_link' || step === 'celebration') {
+      // Once account is created (bank_link, budget, or celebration), prevent going back to account creation
+      if (step === 'bank_link' || step === 'budget' || step === 'celebration') {
         return true;
       }
       return false;
@@ -151,6 +154,13 @@ export default function OnboardingScreen() {
                         <StepBankLink
                           onSuccess={handleBankLinked}
                           onSkip={handleSkipBank}
+                        />
+                      )}
+
+                      {step === 'budget' && (
+                        <StepMonthlyBudget
+                          onSuccess={handleBudgetSet}
+                          onSkip={handleSkipBudget}
                         />
                       )}
 

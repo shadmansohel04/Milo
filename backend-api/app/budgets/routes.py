@@ -11,6 +11,8 @@ from app.budgets.schemas import (
 	BudgetSummaryResponse,
 	BudgetUpdate,
 	BudgetUpsert,
+	OverallBudgetResponse,
+	OverallBudgetUpdate,
 )
 from app.budgets.service import (
 	BudgetExistsError,
@@ -19,7 +21,9 @@ from app.budgets.service import (
 	create_budget,
 	delete_budget,
 	get_budget,
+	get_user_overall_budget,
 	list_budgets,
+	set_user_overall_budget,
 	update_budget,
 	upsert_budget,
 )
@@ -40,6 +44,29 @@ async def get_budgets(
 ) -> BudgetSummaryResponse:
 	summary = await list_budgets(db, current_user.userid, month)
 	return BudgetSummaryResponse.model_validate(summary)
+
+
+@router.get("/overall", response_model=OverallBudgetResponse)
+async def get_overall_budget(
+	current_user: CurrentUser,
+	db: Annotated[AsyncSession, Depends(get_db)],
+) -> OverallBudgetResponse:
+	budget = await get_user_overall_budget(db, current_user.userid)
+	return OverallBudgetResponse(
+		monthly_budget=float(budget) if budget is not None else None
+	)
+
+
+@router.put("/overall", response_model=OverallBudgetResponse)
+async def set_overall_budget(
+	payload: OverallBudgetUpdate,
+	current_user: CurrentUser,
+	db: Annotated[AsyncSession, Depends(get_db)],
+) -> OverallBudgetResponse:
+	updated = await set_user_overall_budget(db, current_user.userid, payload.amount)
+	return OverallBudgetResponse(
+		monthly_budget=float(updated) if updated is not None else None
+	)
 
 
 @router.get("/{budgetid}", response_model=BudgetResponse)

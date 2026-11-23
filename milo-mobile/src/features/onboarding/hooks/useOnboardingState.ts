@@ -98,13 +98,24 @@ export function useOnboardingState() {
     setInstitutionName(institution);
     setAccountsCount(count);
     setDirection('forward');
-    setStep('celebration');
+    setStep('budget');
   }, []);
 
   // When user chooses to skip Plaid bank linking
   const handleSkipBank = useCallback(() => {
     setInstitutionName('Milo Cash');
     setAccountsCount(0);
+    setDirection('forward');
+    setStep('budget');
+  }, []);
+
+  // When user sets or skips the overall monthly budget
+  const handleBudgetSet = useCallback(() => {
+    setDirection('forward');
+    setStep('celebration');
+  }, []);
+
+  const handleSkipBudget = useCallback(() => {
     setDirection('forward');
     setStep('celebration');
   }, []);
@@ -134,6 +145,8 @@ export function useOnboardingState() {
     submitCredentials,
     handleBankLinked,
     handleSkipBank,
+    handleBudgetSet,
+    handleSkipBudget,
     finalizeOnboarding,
   };
 }

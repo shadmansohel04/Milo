@@ -1,4 +1,4 @@
-export type OnboardingStep = 'identity' | 'password' | 'bank_link' | 'celebration';
+export type OnboardingStep = 'identity' | 'password' | 'bank_link' | 'budget' | 'celebration';
 
 export type AnimationDirection = 'forward' | 'backward';
 
