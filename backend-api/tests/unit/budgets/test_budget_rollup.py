@@ -43,3 +43,40 @@ async def test_budget_query_rolls_parent_categories_into_child_spend() -> None:
 	assert "categories_1.parent_categoryid = budgets.categoryid" in sql
 	assert "spend.categoryid = categories_1.categoryid" in sql
 	assert "spend.category_userid = categories_1.userid" in sql
+
+
+def test_build_groups_includes_subcategories_as_children() -> None:
+	from decimal import Decimal
+	from app.budgets.service.reporting import _build_groups
+
+	rows = [
+		{
+			"categoryid": 1,
+			"budgetid": 10,
+			"name": "Food & Dining",
+			"icon": "restaurant",
+			"spent": Decimal("25.50"),
+			"amount": Decimal("500.00"),
+		}
+	]
+	subcategories = {
+		1: [
+			{
+				"id": 101,
+				"budgetid": 0,
+				"name": "Coffee",
+				"icon": "local-cafe",
+				"spent": Decimal("5.50"),
+				"limit": Decimal(0),
+			}
+		]
+	}
+
+	groups = _build_groups(rows, subcategories)
+	assert len(groups) == 1
+	assert groups[0]["name"] == "Food & Dining"
+	assert groups[0]["spent"] == Decimal("25.50")
+	assert len(groups[0]["children"]) == 1
+	assert groups[0]["children"][0]["name"] == "Coffee"
+	assert groups[0]["children"][0]["spent"] == Decimal("5.50")
+

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.budgets.service.spend import (
 	_fetch_budgets,
-	_fetch_parents,
+	_fetch_subcategories_spend,
 	_month_bounds,
 	_uncategorized_spent,
 )
@@ -30,66 +30,23 @@ def _to_item(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _build_groups(
-	rows: list[Mapping[str, Any]], parents: dict[int, Category]
+	rows: list[Mapping[str, Any]],
+	subcategories: dict[int, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
-	"""Nest budgets: one group per top-level category, subcategory budgets as children.
-
-	A group with its own budget uses that budget's limit/spent (which already include
-	its subcategories). A group without one is only a container, so its limit/spent
-	are the sum of its children.
-	"""
-	groups: dict[int, dict[str, Any]] = {}
-
-	def standalone(row: Mapping[str, Any]) -> dict[str, Any]:
-		return {
-			"id": row["categoryid"],
+	"""Build budget groups: one per budgeted category with subcategories as children."""
+	groups: list[dict[str, Any]] = []
+	for row in rows:
+		cid = row["categoryid"]
+		groups.append({
+			"id": cid,
 			"budgetid": row["budgetid"],
 			"name": row["name"],
 			"icon": row["icon"],
 			"spent": row["spent"],
 			"limit": row["amount"],
-			"children": [],
-		}
-
-	for row in rows:
-		if row["parent_categoryid"] is None:
-			groups[row["categoryid"]] = standalone(row)
-
-	for row in rows:
-		parent_id = row["parent_categoryid"]
-		if parent_id is None:
-			continue
-		if parent_id not in groups:
-			parent = parents.get(parent_id)
-			if parent is None:  # parent vanished: show the budget on its own
-				groups[row["categoryid"]] = standalone(row)
-				continue
-			groups[parent_id] = {
-				"id": parent.categoryid,
-				"budgetid": None,
-				"name": parent.name,
-				"icon": parent.icon,
-				"spent": Decimal(0),
-				"limit": Decimal(0),
-				"children": [],
-			}
-		groups[parent_id]["children"].append(
-			{
-				"id": row["categoryid"],
-				"budgetid": row["budgetid"],
-				"name": row["name"],
-				"icon": row["icon"],
-				"spent": row["spent"],
-				"limit": row["amount"],
-			}
-		)
-
-	for group in groups.values():
-		if group["budgetid"] is None:
-			group["spent"] = sum((c["spent"] for c in group["children"]), Decimal(0))
-			group["limit"] = sum((c["limit"] for c in group["children"]), Decimal(0))
-
-	return sorted(groups.values(), key=lambda g: g["name"])
+			"children": subcategories.get(cid, []),
+		})
+	return sorted(groups, key=lambda g: g["name"])
 
 
 def _group_out(group: dict[str, Any]) -> dict[str, Any]:
@@ -133,12 +90,11 @@ async def list_budgets(
 	rows = await _fetch_budgets(db, user_id, start, end)
 	uncategorized = await _uncategorized_spent(db, user_id, start, end)
 
-	top_ids = {r["categoryid"] for r in rows if r["parent_categoryid"] is None}
-	missing = {
-		r["parent_categoryid"] for r in rows if r["parent_categoryid"] is not None
-	} - top_ids
-	parents = await _fetch_parents(db, missing, user_id=user_id)
-	groups = _build_groups(rows, parents)
+	parent_ids = {r["categoryid"] for r in rows}
+	subcategories = await _fetch_subcategories_spend(
+		db, user_id, start, end, parent_ids
+	)
+	groups = _build_groups(rows, subcategories)
 
 	# Each group's limit/spent is exactly what counts toward the totals: children
 	# of a budgeted parent are already inside it, so nothing is double counted.

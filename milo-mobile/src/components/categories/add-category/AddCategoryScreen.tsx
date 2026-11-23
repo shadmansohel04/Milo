@@ -67,7 +67,8 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
       let budgetCreatedSuccessfully = false;
       let budgetErrorMessage: string | null = null;
 
-      if (parsedBudget !== null && parsedBudget > 0) {
+      // Budgets can only be set for top-level categories (parentCategoryId === null)
+      if (parentCategoryId === null && parsedBudget !== null && parsedBudget > 0) {
         try {
           await createBudget({
             categoryid: created.categoryid,
@@ -117,12 +118,23 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
     >
       <IconPreview icon={icon} />
       <CategoryNameField value={name} onChangeText={setName} />
-      <CategoryBudgetField
-        value={monthlyBudget}
-        onChangeText={handleBudgetChange}
-        error={budgetError}
+      <ParentCategoryDropdown
+        selectedParentId={parentCategoryId}
+        onSelect={(id) => {
+          setParentCategoryId(id);
+          if (id !== null) {
+            setMonthlyBudget('');
+            setBudgetError(undefined);
+          }
+        }}
       />
-      <ParentCategoryDropdown selectedParentId={parentCategoryId} onSelect={setParentCategoryId} />
+      {parentCategoryId === null && (
+        <CategoryBudgetField
+          value={monthlyBudget}
+          onChangeText={handleBudgetChange}
+          error={budgetError}
+        />
+      )}
       <IconGrid selected={icon} onSelect={setIcon} />
       <PrimaryActionButton
         label="Create Category"

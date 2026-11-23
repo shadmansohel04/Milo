@@ -40,12 +40,8 @@ def test_month_bounds_regular_month():
 
 
 @pytest.mark.asyncio
-async def test_enforce_hierarchy_subcategory_exceeds_parent():
+async def test_enforce_hierarchy_subcategory_rejected():
 	db = MagicMock()
-	db.scalar = AsyncMock(side_effect=[
-		Decimal("100.00"),  # parent_amount
-		Decimal("80.00"),   # siblings total
-	])
 	db.rollback = AsyncMock()
 
 	child_category = Category(
@@ -58,15 +54,13 @@ async def test_enforce_hierarchy_subcategory_exceeds_parent():
 	with pytest.raises(BudgetHierarchyError) as exc_info:
 		await _enforce_hierarchy(db, user_id=7, category=child_category, amount=Decimal("30.00"))
 
-	assert "Subcategory budgets would total $110.00, which exceeds the parent budget of $100.00" in str(exc_info.value)
+	assert "Budgets can only be set for top-level categories." in str(exc_info.value)
 	db.rollback.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_enforce_hierarchy_parent_less_than_children():
+async def test_enforce_hierarchy_parent_allowed():
 	db = MagicMock()
-	# Not a child, so only parent check runs
-	db.scalar = AsyncMock(return_value=Decimal("150.00"))  # children total
 	db.rollback = AsyncMock()
 
 	parent_category = Category(
@@ -76,11 +70,9 @@ async def test_enforce_hierarchy_parent_less_than_children():
 		name="Food & Dining",
 	)
 
-	with pytest.raises(BudgetHierarchyError) as exc_info:
-		await _enforce_hierarchy(db, user_id=7, category=parent_category, amount=Decimal("100.00"))
-
-	assert "Budget must be at least $150.00, the total of its subcategory budgets" in str(exc_info.value)
-	db.rollback.assert_awaited_once()
+	# Should succeed without raising BudgetHierarchyError
+	await _enforce_hierarchy(db, user_id=7, category=parent_category, amount=Decimal("100.00"))
+	db.rollback.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -93,7 +93,7 @@ async def _fetch_budgets(
 		.outerjoin(
 			child,
 			and_(
-				child.userid == Budget.category_userid,
+				child.userid.in_((0, user_id)),
 				or_(
 					child.categoryid == Budget.categoryid,
 					child.parent_categoryid == Budget.categoryid,
@@ -136,6 +136,62 @@ async def _uncategorized_spent(
 		)
 	)
 	return Decimal(total or 0)
+
+
+async def _fetch_subcategories_spend(
+	db: AsyncSession,
+	user_id: int,
+	start: date,
+	end: date,
+	parent_ids: set[int],
+) -> dict[int, list[dict[str, Any]]]:
+	"""Fetch subcategories under parent_ids and their spending for the month."""
+	if not parent_ids:
+		return {}
+
+	spend = _spend_subquery(user_id, start, end)
+	statement = (
+		select(
+			Category.categoryid,
+			Category.parent_categoryid,
+			Category.name,
+			Category.icon,
+			func.coalesce(func.sum(spend.c.amount), 0).label("spent"),
+		)
+		.select_from(Category)
+		.outerjoin(
+			spend,
+			and_(
+				spend.c.categoryid == Category.categoryid,
+				spend.c.category_userid == Category.userid,
+			),
+		)
+		.where(
+			Category.parent_categoryid.in_(parent_ids),
+			Category.userid.in_((0, user_id)),
+		)
+		.group_by(
+			Category.categoryid,
+			Category.parent_categoryid,
+			Category.name,
+			Category.icon,
+		)
+		.order_by(Category.name, Category.categoryid)
+	)
+	result = await db.execute(statement)
+	by_parent: dict[int, list[dict[str, Any]]] = {pid: [] for pid in parent_ids}
+	for r in result.mappings().all():
+		pid = r["parent_categoryid"]
+		if pid in by_parent:
+			by_parent[pid].append({
+				"id": r["categoryid"],
+				"budgetid": 0,
+				"name": r["name"],
+				"icon": r["icon"],
+				"spent": r["spent"],
+				"limit": Decimal(0),
+			})
+	return by_parent
 
 
 async def _fetch_parents(

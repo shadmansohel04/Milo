@@ -94,9 +94,13 @@ export default function BudgetModal({
     return categories.find((c) => c.categoryid === selectedCategoryId) ?? null;
   }, [budget, categories, selectedCategoryId]);
 
-  const prioritizedCategories = useMemo(() => {
-    return sortCategoriesByPriority(categories);
+  const parentCategories = useMemo(() => {
+    return categories.filter((c) => c.parent_categoryid === null);
   }, [categories]);
+
+  const prioritizedCategories = useMemo(() => {
+    return sortCategoriesByPriority(parentCategories);
+  }, [parentCategories]);
 
   const filteredCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

@@ -106,6 +106,7 @@ class PlaidTransaction(Base):
   pending: Mapped[bool] = mapped_column(Boolean, nullable=False)
   iso_currency_code: Mapped[str | None] = mapped_column(String(3))
   unofficial_currency_code: Mapped[str | None] = mapped_column(String(10))
+  plaid_category_primary: Mapped[str | None] = mapped_column(String(100))
   plaid_category_detailed: Mapped[str | None] = mapped_column(String(100))
   user_merchant: Mapped[str | None] = mapped_column(String(255))
   user_note: Mapped[str | None] = mapped_column(Text)
@@ -132,7 +133,13 @@ class PlaidTransaction(Base):
 def plaid_effective_categoryid():
   mapped = (
     select(Category.categoryid)
-    .where(Category.plaid_code == PlaidTransaction.plaid_category_detailed)
+    .where(
+      Category.plaid_code.is_not(None),
+      (Category.plaid_code == PlaidTransaction.plaid_category_primary)
+      | (Category.plaid_code == PlaidTransaction.plaid_category_detailed)
+      | (PlaidTransaction.plaid_category_detailed.like(Category.plaid_code + "_%")),
+    )
+    .limit(1)
     .scalar_subquery()
   )
   return func.coalesce(PlaidTransaction.categoryid, mapped)

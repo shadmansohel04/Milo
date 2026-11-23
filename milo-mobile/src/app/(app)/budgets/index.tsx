@@ -64,9 +64,6 @@ export default function BudgetsScreen() {
       if (group.budgetid !== null) {
         set.add(group.id);
       }
-      for (const child of group.children) {
-        set.add(child.id);
-      }
     }
     return set;
   }, [summary]);

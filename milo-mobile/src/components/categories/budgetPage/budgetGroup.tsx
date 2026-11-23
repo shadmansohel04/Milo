@@ -92,52 +92,30 @@ export default function BudgetGroup({ group, onEditBudget, onAddBudget }: Props)
               </Pressable>
             ) : null}
 
-            <MaterialIcons
-              name="expand-more"
-              size={20}
-              color={colors.outline}
-              style={{ transform: [{ rotate: expanded ? '0deg' : '-90deg' }] }}
-            />
+            {group.children.length > 0 && (
+              <MaterialIcons
+                name="expand-more"
+                size={20}
+                color={colors.outline}
+                style={{ transform: [{ rotate: expanded ? '0deg' : '-90deg' }] }}
+              />
+            )}
           </View>
         </View>
         <ProgressBar value={percent(spent, limit)} />
       </Pressable>
 
-      {/* Nested subcategories */}
+      {/* Subcategory spending breakdown */}
       {expanded && group.children.length > 0 && (
         <View style={styles.children}>
           <View style={styles.line} />
           {group.children.map((c) => (
-            <Pressable
-              key={c.id}
-              style={({ pressed }) => [styles.child, pressed && { opacity: 0.7 }]}
-              onPress={() => {
-                onEditBudget?.({
-                  budgetid: c.budgetid,
-                  categoryid: c.id,
-                  name: c.name,
-                  amount: c.limit,
-                  icon: c.icon,
-                });
-              }}
-            >
+            <View key={c.id} style={styles.child}>
               <View style={styles.childTop}>
-                <View style={styles.childNameRow}>
-                  <Text style={styles.childName}>{c.name}</Text>
-                  <MaterialIcons
-                    name="edit"
-                    size={13}
-                    color={colors.outline}
-                    style={{ marginLeft: 5 }}
-                  />
-                </View>
-                <View style={styles.amountRow}>
-                  <Text style={styles.childSpent}>{formatMoney(c.spent)}</Text>
-                  <Text style={styles.muted}>/ {formatMoney(c.limit)}</Text>
-                </View>
+                <Text style={styles.childName}>{c.name}</Text>
+                <Text style={styles.childSpent}>{formatMoney(c.spent)}</Text>
               </View>
-              <ProgressBar value={percent(c.spent, c.limit)} color={colors.primary} />
-            </Pressable>
+            </View>
           ))}
         </View>
       )}

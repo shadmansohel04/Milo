@@ -52,6 +52,7 @@ CREATE TABLE plaid_transactions (
     pending BOOLEAN NOT NULL,
     iso_currency_code VARCHAR(3),
     unofficial_currency_code VARCHAR(10),
+    plaid_category_primary VARCHAR(100),
     plaid_category_detailed VARCHAR(100),
     user_merchant VARCHAR(255),
     user_note TEXT,

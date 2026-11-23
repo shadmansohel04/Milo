@@ -402,6 +402,7 @@ async def _remove_transactions(
 
 
 def _transaction_values(transaction: Any) -> dict[str, Any]:
+  plaid_primary = _plaid_category_primary(transaction)
   plaid_cat = _plaid_category_detailed(transaction)
   return {
     "transaction_id": _transaction_value(transaction, "transaction_id"),
@@ -423,9 +424,22 @@ def _transaction_values(transaction: Any) -> dict[str, Any]:
     "unofficial_currency_code": _transaction_value(
       transaction, "unofficial_currency_code"
     ),
+    "plaid_category_primary": plaid_primary,
     "plaid_category_detailed": plaid_cat,
     "is_transfer": _is_transfer_category(plaid_cat),
   }
+
+
+def _plaid_category_primary(transaction: Any) -> str | None:
+  pfc = _transaction_value(transaction, "personal_finance_category")
+  if pfc is None:
+    return None
+  primary = (
+    pfc.get("primary")
+    if isinstance(pfc, dict)
+    else getattr(pfc, "primary", None)
+  )
+  return primary if isinstance(primary, str) else None
 
 
 def _plaid_category_detailed(transaction: Any) -> str | None:
