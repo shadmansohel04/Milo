@@ -40,7 +40,14 @@
       "expo-secure-store",
       "@react-native-community/datetimepicker",
       "expo-build-properties",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Milo to use your microphone for voice conversations.",
+          "speechRecognitionPermission": "Allow Milo to transcribe your speech into text live on your device."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
