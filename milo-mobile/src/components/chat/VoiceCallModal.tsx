@@ -521,36 +521,7 @@ export default function VoiceCallModal({
       <VoiceAmbientCanvas voiceState={voiceState} isMuted={isMuted} />
 
       <SafeAreaView style={styles.safeContainer}>
-        {/* 2. Top Header Navigation Bar (Gemini Live Style) */}
-        <View style={styles.header}>
-          <View style={styles.badgeLive}>
-            <MaterialIcons
-              name="auto-awesome"
-              size={18}
-              color={voiceState === 'error' ? '#ef4444' : '#38bdf8'}
-            />
-            <Text style={styles.headerTitle}>Milo Live</Text>
-            <View
-              style={[
-                styles.liveStatusDot,
-                voiceState === 'error' && styles.errorStatusDot,
-                voiceState === 'thinking' && styles.thinkingStatusDot,
-              ]}
-            />
-          </View>
-
-          <Pressable
-            onPress={handleHangup}
-            style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
-            hitSlop={14}
-            accessibilityLabel="Close voice session"
-            accessibilityRole="button"
-          >
-            <MaterialIcons name="close" size={22} color="#94a3b8" />
-          </Pressable>
-        </View>
-
-        {/* 3. Centerpiece: Living Organic Visualizer */}
+        {/* Centerpiece: Living Organic Visualizer */}
         <View style={styles.visualizerContainer}>
           <GeminiVisualizer
             voiceState={voiceState}
@@ -588,56 +559,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'space-between',
     paddingBottom: Platform.OS === 'ios' ? 12 : 24,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'android' ? 24 : 12,
-    zIndex: 10,
-  },
-  badgeLive: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  headerTitle: {
-    color: '#f8fafc',
-    fontSize: 15,
-    fontWeight: '600',
-    letterSpacing: -0.2,
-  },
-  liveStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#34d399',
-  },
-  errorStatusDot: {
-    backgroundColor: '#ef4444',
-  },
-  thinkingStatusDot: {
-    backgroundColor: '#818cf8',
-  },
-  closeBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  closeBtnPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
   },
   visualizerContainer: {
     flex: 1,
