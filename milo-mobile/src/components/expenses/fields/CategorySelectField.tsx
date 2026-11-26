@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   borderRadius,
   spacing,
@@ -18,12 +21,15 @@ import {
   withAlpha,
   type ThemeColors,
 } from '@/constants/theme';
+import { EASING_OUT, TIMING_FAST } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import { selectionHaptic } from '@/utils/haptics';
 import PressableScale from '@/components/shared/PressableScale';
 import { getCategories, subscribeToCategoryUpdates } from '@/services/categories-api';
 import { sortCategoriesByPriority } from '@/utils/category-priority';
 import type { ExpenseCategoryOption, IconName } from '../types';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 interface Props {
   selectedId: number | null;
@@ -37,6 +43,7 @@ export default function CategorySelectField({
   categories,
 }: Props) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [fetchedCategories, setFetchedCategories] = useState<ExpenseCategoryOption[]>([]);
@@ -248,12 +255,25 @@ export default function CategorySelectField({
         animationType="fade"
         onRequestClose={handleCloseModal}
       >
-        <Pressable style={styles.modalOverlay} onPress={handleCloseModal}>
-          <Animated.View
-            entering={SlideInDown.springify().damping(22).stiffness(280)}
-            style={styles.modalDialogWrap}
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <Pressable
+            style={[
+              styles.modalOverlay,
+              {
+                paddingTop: insets.top + spacing.md,
+                paddingBottom: insets.bottom + spacing.md,
+              },
+            ]}
+            onPress={handleCloseModal}
           >
-            <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
+            <AnimatedPressable
+              entering={FadeInDown.duration(TIMING_FAST + 30).easing(EASING_OUT)}
+              style={styles.modalContent}
+              onPress={(e) => e.stopPropagation()}
+            >
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitle}>Categories</Text>
                 <PressableScale
@@ -292,8 +312,10 @@ export default function CategorySelectField({
               </View>
 
               <ScrollView
+                style={styles.listScroll}
                 contentContainerStyle={styles.listContainer}
                 keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
               >
                 {searchQuery.trim() === '' && (
                   <Pressable
@@ -400,9 +422,9 @@ export default function CategorySelectField({
                   </View>
                 )}
               </ScrollView>
-            </Pressable>
-          </Animated.View>
-        </Pressable>
+            </AnimatedPressable>
+          </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -463,19 +485,20 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.primary,
       fontWeight: '600',
     },
+    keyboardAvoid: {
+      flex: 1,
+    },
     modalOverlay: {
       flex: 1,
       backgroundColor: colors.scrim,
       justifyContent: 'center',
       alignItems: 'center',
-      padding: spacing.md,
-    },
-    modalDialogWrap: {
-      width: '100%',
-      maxHeight: '82%',
+      paddingHorizontal: spacing.md,
     },
     modalContent: {
       width: '100%',
+      maxHeight: '82%',
+      overflow: 'hidden',
       backgroundColor: colors.surfaceContainerLow,
       borderRadius: borderRadius.xxl,
       padding: spacing.lg,
@@ -487,6 +510,9 @@ const createStyles = (colors: ThemeColors) =>
       shadowRadius: 18,
       elevation: 16,
       gap: spacing.md,
+    },
+    listScroll: {
+      flexShrink: 1,
     },
     modalHeader: {
       flexDirection: 'row',

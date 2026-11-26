@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   borderRadius,
   spacing,
@@ -24,12 +24,15 @@ import {
   withAlpha,
   type ThemeColors,
 } from '@/constants/theme';
+import { EASING_OUT, TIMING_FAST } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import { mediumHaptic, selectionHaptic } from '@/utils/haptics';
 import PressableScale from '@/components/shared/PressableScale';
 import { getCategories, CategoryResponse } from '@/services/categories-api';
 import { createBudget, updateBudget, deleteBudget } from '@/services/budgets-api';
 import { sortCategoriesByPriority } from '@/utils/category-priority';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export interface BudgetModalItem {
   budgetid?: number | null;
@@ -211,11 +214,11 @@ function BudgetModalContent({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <Pressable style={styles.overlay} onPress={handleDismiss}>
-          <Animated.View
-            entering={SlideInDown.springify().damping(22).stiffness(280)}
-            style={styles.dialogWrap}
+          <AnimatedPressable
+            entering={FadeInDown.duration(TIMING_FAST + 30).easing(EASING_OUT)}
+            style={styles.container}
+            onPress={(e) => e.stopPropagation()}
           >
-            <Pressable style={styles.container} onPress={(e) => e.stopPropagation()}>
               <View style={styles.header}>
                 <Text style={styles.title}>
                   {isEditing ? 'Edit Limit' : 'New Category Limit'}
@@ -424,8 +427,7 @@ function BudgetModalContent({
                   </PressableScale>
                 </View>
               </ScrollView>
-            </Pressable>
-          </Animated.View>
+          </AnimatedPressable>
         </Pressable>
       </KeyboardAvoidingView>
     </Modal>
@@ -444,12 +446,10 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       padding: spacing.md,
     },
-    dialogWrap: {
-      width: '100%',
-      maxHeight: '88%',
-    },
     container: {
       width: '100%',
+      maxHeight: '88%',
+      overflow: 'hidden',
       backgroundColor: colors.surfaceContainerLow,
       borderRadius: borderRadius.xxl,
       paddingTop: spacing.lg,

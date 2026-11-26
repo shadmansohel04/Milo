@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   borderRadius,
   spacing,
@@ -17,6 +17,7 @@ import {
   withAlpha,
   type ThemeColors,
 } from '@/constants/theme';
+import { EASING_OUT, TIMING_FAST } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import { selectionHaptic } from '@/utils/haptics';
 import PressableScale from '@/components/shared/PressableScale';
@@ -27,6 +28,8 @@ import {
 } from '@/services/categories-api';
 import { sortCategoriesByPriority } from '@/utils/category-priority';
 import type { IconName } from './data';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 interface Props {
   selectedParentId: number | null;
@@ -120,26 +123,30 @@ export function ParentCategoryDropdown({ selectedParentId, onSelect }: Props) {
         onRequestClose={() => setIsOpen(false)}
       >
         <Pressable style={styles.modalOverlay} onPress={() => setIsOpen(false)}>
-          <Animated.View
-            entering={SlideInDown.springify().damping(22).stiffness(280)}
-            style={styles.modalDialogWrap}
+          <AnimatedPressable
+            entering={FadeInDown.duration(TIMING_FAST + 30).easing(EASING_OUT)}
+            style={styles.modalContent}
+            onPress={(e) => e.stopPropagation()}
           >
-            <Pressable style={styles.modalContent} onPress={(e) => e.stopPropagation()}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>Parent Group</Text>
-                <PressableScale
-                  onPress={() => setIsOpen(false)}
-                  hitSlop={8}
-                  haptic="light"
-                  accessibilityLabel="Close"
-                  accessibilityRole="button"
-                  style={styles.closeBtn}
-                >
-                  <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
-                </PressableScale>
-              </View>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Parent Group</Text>
+              <PressableScale
+                onPress={() => setIsOpen(false)}
+                hitSlop={8}
+                haptic="light"
+                accessibilityLabel="Close"
+                accessibilityRole="button"
+                style={styles.closeBtn}
+              >
+                <MaterialIcons name="close" size={22} color={colors.onSurfaceVariant} />
+              </PressableScale>
+            </View>
 
-              <ScrollView contentContainerStyle={styles.listContainer}>
+            <ScrollView
+              style={styles.listScroll}
+              contentContainerStyle={styles.listContainer}
+              showsVerticalScrollIndicator={false}
+            >
                 <Pressable
                   style={[
                     styles.optionItem,
@@ -215,8 +222,7 @@ export function ParentCategoryDropdown({ selectedParentId, onSelect }: Props) {
                   })
                 )}
               </ScrollView>
-            </Pressable>
-          </Animated.View>
+          </AnimatedPressable>
         </Pressable>
       </Modal>
     </View>
@@ -276,12 +282,10 @@ const createStyles = (colors: ThemeColors) =>
       alignItems: 'center',
       padding: spacing.md,
     },
-    modalDialogWrap: {
-      width: '100%',
-      maxHeight: '72%',
-    },
     modalContent: {
       width: '100%',
+      maxHeight: '72%',
+      overflow: 'hidden',
       backgroundColor: colors.surfaceContainerLow,
       borderRadius: borderRadius.xxl,
       padding: spacing.lg,
@@ -292,6 +296,9 @@ const createStyles = (colors: ThemeColors) =>
       shadowOpacity: 0.3,
       shadowRadius: 18,
       elevation: 16,
+    },
+    listScroll: {
+      flexShrink: 1,
     },
     modalHeader: {
       flexDirection: 'row',
