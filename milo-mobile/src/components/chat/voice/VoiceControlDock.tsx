@@ -1,16 +1,16 @@
 import React from 'react';
-import { StyleSheet, View, Pressable } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withSequence,
   FadeIn,
   FadeOut,
   LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
 } from 'react-native-reanimated';
+import { heavyHaptic, lightHaptic, mediumHaptic } from '@/utils/haptics';
 import type { VoiceState } from '@/services/voice-api';
 
 interface VoiceControlDockProps {
@@ -33,28 +33,28 @@ export default function VoiceControlDock({
   const endScale = useSharedValue(1);
 
   const handleMutePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    void mediumHaptic();
     muteScale.value = withSequence(
-      withSpring(0.85, { damping: 10 }),
-      withSpring(1, { damping: 12 }),
+      withSpring(0.86, { damping: 12 }),
+      withSpring(1, { damping: 14 }),
     );
     onToggleMute();
   };
 
   const handleInterruptPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    void lightHaptic();
     interruptScale.value = withSequence(
-      withSpring(0.85, { damping: 10 }),
-      withSpring(1, { damping: 12 }),
+      withSpring(0.86, { damping: 12 }),
+      withSpring(1, { damping: 14 }),
     );
     onInterrupt();
   };
 
   const handleEndPress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    void heavyHaptic();
     endScale.value = withSequence(
-      withSpring(0.88, { damping: 10 }),
-      withSpring(1, { damping: 12 }),
+      withSpring(0.88, { damping: 12 }),
+      withSpring(1, { damping: 14 }),
     );
     onEndCall();
   };
@@ -74,7 +74,6 @@ export default function VoiceControlDock({
   return (
     <View style={styles.dockContainer}>
       <Animated.View layout={LinearTransition.duration(200)} style={styles.floatingDock}>
-        {/* 1. Mic Mute / Unmute Button */}
         <Animated.View style={animatedMuteStyle}>
           <Pressable
             onPress={handleMutePress}
@@ -91,11 +90,10 @@ export default function VoiceControlDock({
           </Pressable>
         </Animated.View>
 
-        {/* 2. Contextual Interrupt Button (Only appears when Milo is actively speaking) */}
         {isSpeaking && (
           <Animated.View
-            entering={FadeIn.duration(200)}
-            exiting={FadeOut.duration(150)}
+            entering={FadeIn.duration(180)}
+            exiting={FadeOut.duration(140)}
             style={animatedInterruptStyle}
           >
             <Pressable
@@ -105,12 +103,11 @@ export default function VoiceControlDock({
               accessibilityRole="button"
               style={[styles.dockButton, styles.interruptActiveButton]}
             >
-              <MaterialIcons name="stop" size={24} color="#38bdf8" />
+              <MaterialIcons name="stop" size={24} color="#5eead4" />
             </Pressable>
           </Animated.View>
         )}
 
-        {/* 3. End Session / Hangup Button */}
         <Animated.View style={animatedEndStyle}>
           <Pressable
             onPress={handleEndPress}
@@ -137,7 +134,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(16, 22, 28, 0.78)',
+    backgroundColor: 'rgba(13, 17, 21, 0.82)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
     borderRadius: 42,
@@ -146,9 +143,9 @@ const styles = StyleSheet.create({
     gap: 20,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.45,
-    shadowRadius: 20,
-    elevation: 12,
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 10,
   },
   dockButton: {
     width: 50,
@@ -164,9 +161,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(239, 68, 68, 0.5)',
   },
   interruptActiveButton: {
-    backgroundColor: 'rgba(56, 189, 248, 0.18)',
+    backgroundColor: 'rgba(94, 234, 212, 0.16)',
     borderWidth: 1.5,
-    borderColor: 'rgba(56, 189, 248, 0.6)',
+    borderColor: 'rgba(94, 234, 212, 0.55)',
   },
   endCallButton: {
     width: 54,
@@ -177,8 +174,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     shadowColor: '#ef4444',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 6,
   },
 });

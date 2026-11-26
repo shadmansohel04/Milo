@@ -1,25 +1,42 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/use-theme';
+import { selectionHaptic } from '@/utils/haptics';
+import MiloGlyph from '@/components/shared/MiloGlyph';
 
 export const unstable_settings = {
   initialRouteName: '(home)',
 };
 
 export default function AppLayout() {
-  const theme = useTheme();
+  const { colors, withAlpha } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
       initialRouteName="(home)"
+      screenListeners={{
+        tabPress: () => {
+          void selectionHaptic();
+        },
+      }}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.primary,
-        tabBarInactiveTintColor: theme.outline,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.outline,
         tabBarStyle: {
-          backgroundColor: theme.surfaceContainer,
-          borderTopColor: theme.outlineVariant,
+          backgroundColor: colors.surfaceContainerLow,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.borderSubtle,
+          height: 58 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 6),
+          paddingTop: 6,
+        },
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '600',
         },
       }}
     >
@@ -27,8 +44,8 @@ export default function AppLayout() {
         name="(home)"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="home-outline" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -38,23 +55,31 @@ export default function AppLayout() {
         options={{
           title: 'Milo',
           tabBarLabel: () => null,
-          tabBarIcon: () => (
+          tabBarIcon: ({ focused }) => (
             <View
               style={{
-                backgroundColor: theme.primaryContainer,
-                width: 54,
-                height: 54,
-                borderRadius: 30,
+                backgroundColor: colors.primaryContainer,
+                width: 52,
+                height: 52,
+                borderRadius: 26,
                 justifyContent: 'center',
                 alignItems: 'center',
-                shadowColor: theme.primaryContainer,
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.25,
-                shadowRadius: 3,
-                elevation: 3,
+                borderWidth: focused ? 2 : 1,
+                borderColor: focused ? colors.primaryFixed : withAlpha(colors.primaryFixed, 0.35),
+                shadowColor: colors.shadow,
+                shadowOffset: { width: 0, height: 3 },
+                shadowOpacity: 0.22,
+                shadowRadius: 6,
+                elevation: 4,
               }}
             >
-              <Ionicons name="sparkles" size={22} color={theme.onPrimaryContainer} />
+              <MiloGlyph
+                size={30}
+                variant="face"
+                color={colors.onPrimaryContainer}
+                shellColor={colors.primaryContainer}
+                mood={focused ? 'speaking' : 'idle'}
+              />
             </View>
           ),
         }}
@@ -64,8 +89,8 @@ export default function AppLayout() {
         name="add-expense"
         options={{
           title: 'Cash',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="cash-outline" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'cash' : 'cash-outline'} size={22} color={color} />
           ),
         }}
       />
@@ -74,8 +99,8 @@ export default function AppLayout() {
         name="budgets"
         options={{
           title: 'Budgets',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="wallet-outline" size={24} color={color} />
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={22} color={color} />
           ),
         }}
       />

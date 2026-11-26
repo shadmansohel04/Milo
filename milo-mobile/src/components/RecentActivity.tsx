@@ -1,14 +1,22 @@
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import theme from '@/constants/theme';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useRouter } from 'expo-router';
+import {
+  borderRadius,
+  spacing,
+  tabularNums,
+  typography,
+  withAlpha,
+  type ThemeColors,
+} from '@/constants/theme';
+import { STAGGER_MS, TIMING_FAST } from '@/constants/motion';
+import { useTheme } from '@/hooks/use-theme';
 import type { ExpenseFeedItem } from '@/services/expenses-api';
 import { useExpenses } from '@/hooks/use-expenses';
-import { useRouter } from 'expo-router';
+import PressableScale from '@/components/shared/PressableScale';
 import Skeleton, { SkeletonGroup } from '@/components/shared/Skeleton';
 
 const SKELETON_ROWS = 4;
@@ -16,7 +24,6 @@ const amountFormatter = new Intl.NumberFormat(undefined, {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-const { colors, spacing, borderRadius } = theme;
 
 export interface ActivityItem {
   id: string;
@@ -64,15 +71,15 @@ function toActivityItem(item: ExpenseFeedItem): ActivityItem {
 
   let categoryLabel: string;
   if (isTransfer) {
-    categoryLabel = 'Transfer / Payment';
+    categoryLabel = 'Transfer';
   } else if (item.account_name) {
     categoryLabel = item.account_mask
-      ? `${item.account_name} (•${item.account_mask})`
+      ? `${item.account_name} · •${item.account_mask}`
       : item.account_name;
   } else {
     categoryLabel = item.source === 'manual'
-      ? (isIncome ? 'Cash income' : 'Cash expense')
-      : 'Bank transaction';
+      ? (isIncome ? 'Cash income' : 'Cash')
+      : 'Bank';
   }
 
   const sign = isTransfer ? '' : isIncome ? '+' : '-';
@@ -96,137 +103,162 @@ function toActivityItem(item: ExpenseFeedItem): ActivityItem {
   };
 }
 
-function ActivitySkeleton() {
+function ActivitySkeleton({ styles, colors }: { styles: ReturnType<typeof createStyles>; colors: ThemeColors }) {
   return (
-    <SkeletonGroup>
-      {Array.from({ length: SKELETON_ROWS }, (_, row) => (
-        <View key={row} style={[styles.card, styles.skeletonCard]}>
-          <Skeleton
-            width={40}
-            height={40}
-            borderRadius={borderRadius.full}
-            baseColor={colors.surfaceContainerHigh}
-          />
-          <View style={styles.skeletonDetails}>
-            <Skeleton
-              width="60%"
-              height={14}
-              borderRadius={borderRadius.full}
-              baseColor={colors.surfaceContainerHigh}
-            />
-            <Skeleton
-              width="42%"
-              height={12}
-              borderRadius={borderRadius.full}
-              baseColor={colors.surfaceContainerHigh}
-            />
+    <View style={styles.sheet}>
+      <SkeletonGroup>
+        {Array.from({ length: SKELETON_ROWS }, (_, row) => (
+          <View key={row}>
+            {row > 0 && <View style={styles.divider} />}
+            <View style={styles.rowContainer}>
+              <Skeleton
+                width={38}
+                height={38}
+                borderRadius={borderRadius.md}
+                baseColor={colors.surfaceContainerHigh}
+              />
+              <View style={styles.skeletonDetails}>
+                <Skeleton
+                  width="55%"
+                  height={14}
+                  borderRadius={borderRadius.sm}
+                  baseColor={colors.surfaceContainerHigh}
+                />
+                <Skeleton
+                  width="38%"
+                  height={12}
+                  borderRadius={borderRadius.sm}
+                  baseColor={colors.surfaceContainerHigh}
+                />
+              </View>
+              <Skeleton
+                width={60}
+                height={14}
+                borderRadius={borderRadius.sm}
+                baseColor={colors.surfaceContainerHigh}
+              />
+            </View>
           </View>
-          <Skeleton
-            width={64}
-            height={14}
-            borderRadius={borderRadius.full}
-            baseColor={colors.surfaceContainerHigh}
-          />
-        </View>
-      ))}
-    </SkeletonGroup>
-  );
-}
-
-function ActivityError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <View style={styles.errorContainer}>
-      <ThemedText type="small" themeColor="error">{message}</ThemedText>
-      <Pressable accessibilityRole="button" onPress={onRetry}>
-        <ThemedText type="smallBold" themeColor="primary">Try again</ThemedText>
-      </Pressable>
+        ))}
+      </SkeletonGroup>
     </View>
   );
 }
 
-function ActivityCard({ item, router }: { item: ActivityItem; router: any }) {
+function ActivityError({
+  message,
+  onRetry,
+  styles,
+  colors,
+}: {
+  message: string;
+  onRetry: () => void;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+}) {
+  return (
+    <View style={styles.errorContainer}>
+      <MaterialIcons name="error-outline" size={18} color={colors.errorText} />
+      <Text style={styles.errorText}>{message}</Text>
+      <PressableScale
+        accessibilityRole="button"
+        onPress={onRetry}
+        hitSlop={8}
+        haptic="light"
+        style={styles.retryPill}
+      >
+        <Text style={styles.retryText}>Retry</Text>
+      </PressableScale>
+    </View>
+  );
+}
+
+function ActivityRow({
+  item,
+  index,
+  showDivider,
+  router,
+  styles,
+  colors,
+}: {
+  item: ActivityItem;
+  index: number;
+  showDivider: boolean;
+  router: ReturnType<typeof useRouter>;
+  styles: ReturnType<typeof createStyles>;
+  colors: ThemeColors;
+}) {
   const isIncome = item.kind === 'income';
   const isTransfer = item.kind === 'transfer';
-  const iconName = isTransfer ? 'swap-horiz' : isIncome ? 'payments' : 'receipt-long';
-  const iconBgType = isIncome
-    ? 'secondaryContainer'
-    : isTransfer
-      ? 'surfaceContainer'
-      : 'surfaceContainerHigh';
+  const iconName = isTransfer ? 'swap-horiz' : isIncome ? 'south-west' : 'receipt-long';
+  const iconBg = isIncome
+    ? withAlpha(colors.primary, 0.14)
+    : colors.surfaceContainerHigh;
   const iconColor = isIncome
     ? colors.primary
     : isTransfer
-      ? colors.onSurfaceVariant
-      : colors.onSurface;
-  const amountColor = isIncome
-    ? 'primary'
-    : isTransfer
-      ? 'onSurfaceVariant'
-      : 'onSurface';
+      ? colors.outline
+      : colors.onSurfaceVariant;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Edit transaction ${item.merchant}, ${item.amount}`}
-      onPress={() => {
-        router.push({
-          pathname: '/(app)/(home)/update-expense',
-          params: {
-            editSource: item.source,
-            editId: String(item.rawId),
-            amount: String(item.rawAmount),
-            type: item.kind === 'transfer' ? 'expense' : item.kind,
-            merchant: item.merchant,
-            note: item.note ?? '',
-            spentOn: item.rawDate,
-            categoryId:
-              item.categoryId === null || item.categoryId === undefined
-                ? ''
-                : String(item.categoryId),
-          },
-        });
-      }}
-      style={({ pressed }) => [{ borderRadius: borderRadius.xl }, pressed && { opacity: 0.85 }]}
+    <Animated.View
+      entering={FadeInDown.delay(index * STAGGER_MS).duration(TIMING_FAST)}
     >
-      <ThemedView type="surfaceContainer" style={styles.card}>
-        <View style={styles.row}>
-          <ThemedView
-            type={iconBgType}
-            style={styles.icon}
-          >
-            <MaterialIcons
-              name={iconName}
-              size={20}
-              color={iconColor}
-            />
-          </ThemedView>
-          <View style={styles.details}>
-            <ThemedText type="smallBold" numberOfLines={1}>{item.merchant}</ThemedText>
-            <ThemedText
-              type="small"
-              themeColor={isIncome ? 'primary' : 'onSurfaceVariant'}
-              numberOfLines={1}
-            >
-              {item.category} · {item.date}
-            </ThemedText>
-          </View>
-          <ThemedText
-            type="smallBold"
-            themeColor={amountColor}
-            style={styles.amount}
-          >
-            {item.amount}
-          </ThemedText>
+      {showDivider && <View style={styles.divider} />}
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={`Edit transaction ${item.merchant}, ${item.amount}`}
+        haptic="light"
+        scale={0.985}
+        onPress={() => {
+          router.push({
+            pathname: '/(app)/(home)/update-expense',
+            params: {
+              editSource: item.source,
+              editId: String(item.rawId),
+              amount: String(item.rawAmount),
+              type: item.kind === 'transfer' ? 'expense' : item.kind,
+              merchant: item.merchant,
+              note: item.note ?? '',
+              spentOn: item.rawDate,
+              categoryId:
+                item.categoryId === null || item.categoryId === undefined
+                  ? ''
+                  : String(item.categoryId),
+            },
+          });
+        }}
+        style={styles.rowContainer}
+      >
+        <View style={[styles.icon, { backgroundColor: iconBg }]}>
+          <MaterialIcons name={iconName} size={18} color={iconColor} />
         </View>
-        {item.note && (
-          <ThemedView type="surfaceContainerLow" style={styles.note}>
-            <ThemedText type="small" themeColor="onSurfaceVariant" numberOfLines={2} style={styles.noteText}>
+
+        <View style={styles.details}>
+          <Text style={styles.merchant} numberOfLines={1}>
+            {item.merchant}
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {item.category} · {item.date}
+          </Text>
+          {item.note && item.note !== item.merchant ? (
+            <Text style={styles.noteText} numberOfLines={1}>
               {item.note}
-            </ThemedText>
-          </ThemedView>
-        )}
-      </ThemedView>
-    </Pressable>
+            </Text>
+          ) : null}
+        </View>
+
+        <Text
+          style={[
+            styles.amount,
+            isIncome && styles.amountIncome,
+            isTransfer && styles.amountTransfer,
+          ]}
+        >
+          {item.amount}
+        </Text>
+      </PressableScale>
+    </Animated.View>
   );
 }
 
@@ -238,6 +270,8 @@ export default function RecentActivity({
   onRefreshComplete?: () => void;
 }) {
   const router = useRouter();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const { data: expenses, isLoading, error, refetch } = useExpenses(5);
 
   useEffect(() => {
@@ -249,38 +283,73 @@ export default function RecentActivity({
   }, [isRefreshing, refetch, onRefreshComplete]);
 
   const items = expenses ? expenses.map(toActivityItem) : null;
-  const errorMessage = error instanceof Error ? error.message : error ? 'Unable to load recent activity.' : null;
+  const errorMessage = error instanceof Error
+    ? error.message
+    : error
+      ? 'Unable to load recent activity.'
+      : null;
 
   let content: ReactNode;
   if (errorMessage && items === null) {
-    content = <ActivityError message={errorMessage} onRetry={() => void refetch()} />;
+    content = (
+      <ActivityError
+        message={errorMessage}
+        onRetry={() => void refetch()}
+        styles={styles}
+        colors={colors}
+      />
+    );
   } else if (isLoading && items === null) {
-    content = <ActivitySkeleton />;
+    content = <ActivitySkeleton styles={styles} colors={colors} />;
   } else if (items?.length === 0) {
     content = (
-      <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%' }}>
-        {errorMessage && <ActivityError message={errorMessage} onRetry={() => void refetch()} />}
-        <ThemedText type="small" themeColor="onSurfaceVariant">No recent activity yet.</ThemedText>
-      </Animated.View>
+      <View style={styles.sheet}>
+        {errorMessage && (
+          <ActivityError
+            message={errorMessage}
+            onRetry={() => void refetch()}
+            styles={styles}
+            colors={colors}
+          />
+        )}
+        <View style={styles.emptyState}>
+          <MaterialIcons name="receipt-long" size={24} color={colors.outline} />
+          <Text style={styles.emptyTitle}>No transactions yet</Text>
+        </View>
+      </View>
     );
   } else if (items) {
     content = (
-      <Animated.View entering={FadeIn.duration(350)} style={{ width: '100%', gap: spacing.sm }}>
-        {errorMessage && <ActivityError message={errorMessage} onRetry={() => void refetch()} />}
-        {items.map((item) => (
-          <ActivityCard key={item.id} item={item} router={router} />
+      <View style={styles.sheet}>
+        {errorMessage && (
+          <ActivityError
+            message={errorMessage}
+            onRetry={() => void refetch()}
+            styles={styles}
+            colors={colors}
+          />
+        )}
+        {items.map((item, idx) => (
+          <ActivityRow
+            key={item.id}
+            item={item}
+            index={idx}
+            showDivider={idx > 0}
+            router={router}
+            styles={styles}
+            colors={colors}
+          />
         ))}
-      </Animated.View>
+      </View>
     );
   } else {
-    content = <ActivitySkeleton />;
+    content = <ActivitySkeleton styles={styles} colors={colors} />;
   }
 
   return (
     <View style={styles.section}>
-      <ThemedText type="subtitle" style={styles.heading}>Recent Activity</ThemedText>
+      <Text style={styles.heading}>Recent Activity</Text>
       <View
-        style={styles.list}
         accessibilityLabel={items === null && !errorMessage ? 'Loading recent activity' : undefined}
         accessibilityRole={items === null && !errorMessage ? 'progressbar' : undefined}
       >
@@ -290,54 +359,115 @@ export default function RecentActivity({
   );
 }
 
-const styles = StyleSheet.create({
-  section: { gap: spacing.md },
-  heading: {
-    color: colors.onSurface,
-    fontSize: 22,
-    lineHeight: 30,
-    marginBottom: spacing.xs,
-  },
-  list: { gap: spacing.sm },
-  card: {
-    padding: spacing.md,
-    borderRadius: borderRadius.xl,
-    gap: spacing.sm,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  icon: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  details: { flex: 1, minWidth: 0 },
-  amount: { textAlign: 'right' },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: borderRadius.lg,
-  },
-  noteText: { flex: 1 },
-  errorContainer: { gap: spacing.xs },
-  skeletonCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceContainer,
-  },
-  skeletonIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-  skeletonDetails: { flex: 1, gap: spacing.xs },
-  skeletonBar: {
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.surfaceContainerHigh,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    section: {
+      gap: spacing.smMd,
+    },
+    heading: {
+      ...typography.headlineSm,
+      color: colors.onSurface,
+      paddingHorizontal: 2,
+    },
+    sheet: {
+      backgroundColor: colors.surfaceContainerLow,
+      borderRadius: borderRadius.xl,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      overflow: 'hidden',
+    },
+    rowContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.smMd,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 14,
+      minHeight: 60,
+    },
+    divider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.borderSubtle,
+      marginLeft: spacing.md + 38 + spacing.smMd,
+      marginRight: spacing.md,
+    },
+    icon: {
+      width: 38,
+      height: 38,
+      borderRadius: borderRadius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    details: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    merchant: {
+      ...typography.titleSm,
+      color: colors.onSurface,
+    },
+    meta: {
+      ...typography.bodySm,
+      color: colors.onSurfaceVariant,
+    },
+    noteText: {
+      ...typography.bodySm,
+      color: colors.outline,
+      marginTop: 1,
+    },
+    amount: {
+      ...typography.titleSm,
+      color: colors.onSurface,
+      textAlign: 'right',
+      ...tabularNums,
+    },
+    amountIncome: {
+      color: colors.positive,
+    },
+    amountTransfer: {
+      color: colors.onSurfaceVariant,
+    },
+    emptyState: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.md,
+    },
+    emptyTitle: {
+      ...typography.bodyMd,
+      color: colors.onSurfaceVariant,
+    },
+    errorContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      padding: spacing.md,
+      backgroundColor: colors.errorMuted,
+      borderRadius: borderRadius.xl,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+    },
+    errorText: {
+      ...typography.bodySm,
+      color: colors.errorText,
+      flex: 1,
+    },
+    retryPill: {
+      minHeight: 36,
+      paddingHorizontal: spacing.smMd,
+      justifyContent: 'center',
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.surfaceContainerHigh,
+    },
+    retryText: {
+      ...typography.labelMd,
+      color: colors.primary,
+      fontWeight: '600',
+    },
+    skeletonDetails: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+  });

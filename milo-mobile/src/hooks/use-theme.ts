@@ -3,8 +3,6 @@ import { useColorScheme as useDeviceColorScheme } from 'react-native';
 import {
   ThemeColors,
   ColorScheme,
-  darkColors,
-  lightColors,
   withAlpha,
   getTheme,
 } from '@/constants/theme';
@@ -21,20 +19,9 @@ export type UseThemeReturn = ThemeColors & {
 };
 
 export function useTheme(): UseThemeReturn {
-  let contextValue = null;
-  try {
-    contextValue = useContext(ThemeContext);
-  } catch {
-    // Outside React context dispatcher (e.g. non-rendered unit test)
-  }
-
-  let deviceScheme: ColorScheme = 'dark';
-  try {
-    const rawScheme = useDeviceColorScheme();
-    if (rawScheme === 'light') deviceScheme = 'light';
-  } catch {
-    // Fallback if useDeviceColorScheme unavailable
-  }
+  const contextValue = useContext(ThemeContext);
+  const rawScheme = useDeviceColorScheme();
+  const deviceScheme: ColorScheme = rawScheme === 'light' ? 'light' : 'dark';
 
   return useMemo(() => {
     if (contextValue) {

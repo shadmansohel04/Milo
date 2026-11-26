@@ -1,25 +1,26 @@
-import React, { useId, useEffect } from 'react';
-import { View, StyleSheet, Pressable } from 'react-native';
+import React, { useEffect, useId, useMemo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  withSequence,
   Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import Svg, {
+  Circle,
   Defs,
+  Ellipse,
   LinearGradient as SvgLinearGradient,
   RadialGradient,
   Stop,
-  Circle,
-  Ellipse,
 } from 'react-native-svg';
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import { colors } from '@/constants/theme';
+import { type ThemeColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { lightHaptic } from '@/utils/haptics';
+import MiloGlyph from '@/components/shared/MiloGlyph';
 
 interface MiloOrbProps {
   size?: number;
@@ -34,6 +35,9 @@ export default function MiloOrb({
   onPress,
   showIcon = true,
 }: MiloOrbProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, '');
 
@@ -44,44 +48,53 @@ export default function MiloOrb({
 
   useEffect(() => {
     if (state === 'thinking') {
-      // Rhythmic breathing pulse when Milo is actively thinking / processing
       pulse.value = withRepeat(
         withSequence(
-          withTiming(1.15, { duration: 500, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.92, { duration: 500, easing: Easing.inOut(Easing.ease) }),
+          withTiming(1.12, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.94, { duration: 480, easing: Easing.inOut(Easing.ease) }),
         ),
         -1,
         true,
       );
       outerGlowScale.value = withRepeat(
         withSequence(
-          withTiming(1.4, { duration: 500, easing: Easing.out(Easing.ease) }),
-          withTiming(1.05, { duration: 500, easing: Easing.in(Easing.ease) }),
+          withTiming(1.36, { duration: 480, easing: Easing.out(Easing.ease) }),
+          withTiming(1.06, { duration: 480, easing: Easing.in(Easing.ease) }),
         ),
         -1,
         true,
       );
       outerGlowOpacity.value = withRepeat(
         withSequence(
-          withTiming(0.85, { duration: 500 }),
-          withTiming(0.2, { duration: 500 }),
+          withTiming(0.8, { duration: 480 }),
+          withTiming(0.24, { duration: 480 }),
         ),
         -1,
         true,
       );
+    } else if (state === 'speaking') {
+      pulse.value = withRepeat(
+        withSequence(
+          withTiming(1.08, { duration: 320, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.97, { duration: 320, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        true,
+      );
+      outerGlowScale.value = withTiming(1.18, { duration: 240 });
+      outerGlowOpacity.value = withTiming(0.55, { duration: 240 });
     } else {
-      // Serene, steady resting state when idle (no spinning, no clipping)
-      pulse.value = withTiming(1, { duration: 300 });
-      outerGlowScale.value = withTiming(1.08, { duration: 300 });
-      outerGlowOpacity.value = withTiming(0.35, { duration: 300 });
+      pulse.value = withTiming(1, { duration: 260 });
+      outerGlowScale.value = withTiming(1.06, { duration: 260 });
+      outerGlowOpacity.value = withTiming(0.35, { duration: 260 });
     }
   }, [state, pulse, outerGlowScale, outerGlowOpacity]);
 
   const handlePress = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    void lightHaptic();
     pressScale.value = withSequence(
-      withSpring(0.9, { damping: 10, stiffness: 400 }),
-      withSpring(1, { damping: 12, stiffness: 300 }),
+      withSpring(0.9, { damping: 12, stiffness: 400 }),
+      withSpring(1, { damping: 14, stiffness: 300 }),
     );
     onPress?.();
   };
@@ -95,18 +108,16 @@ export default function MiloOrb({
     transform: [{ scale: pulse.value * pressScale.value }],
   }));
 
-  // Geometric calculations: everything centered in a single proportional canvas
-  const canvasSize = Math.round(size * 1.5);
+  const canvasSize = Math.round(size * 1.45);
   const center = canvasSize / 2;
   const coreRadius = Math.round(size / 2);
   const glowRadius = Math.round(center * 0.92);
-  const iconSize = Math.max(12, Math.round(size * 0.42));
+  const glyphSize = Math.max(16, Math.round(size * 0.56));
 
-  // Specular highlight geometry inside the core circle (top-left quadrant, strictly contained)
   const specCenterX = center - coreRadius * 0.22;
-  const specCenterY = center - coreRadius * 0.26;
+  const specCenterY = center - coreRadius * 0.28;
   const specRadiusX = Math.round(coreRadius * 0.42);
-  const specRadiusY = Math.round(coreRadius * 0.22);
+  const specRadiusY = Math.round(coreRadius * 0.2);
 
   return (
     <Pressable
@@ -114,9 +125,8 @@ export default function MiloOrb({
       disabled={!onPress}
       style={[styles.container, { width: canvasSize, height: canvasSize }]}
       accessibilityRole="image"
-      accessibilityLabel="Milo AI interactive orb"
+      accessibilityLabel="Milo alien orb"
     >
-      {/* Layer 1: Ambient Outer Glow (Concentric SVG, zero box clipping) */}
       <Animated.View
         style={[
           StyleSheet.absoluteFill,
@@ -128,8 +138,8 @@ export default function MiloOrb({
         <Svg width={canvasSize} height={canvasSize}>
           <Defs>
             <RadialGradient id={`${uid}_outerGlow`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#4edea3" stopOpacity={0.45} />
-              <Stop offset="55%" stopColor="#10b981" stopOpacity={0.18} />
+              <Stop offset="0%" stopColor="#4edea3" stopOpacity={0.42} />
+              <Stop offset="55%" stopColor="#10b981" stopOpacity={0.16} />
               <Stop offset="100%" stopColor="#10b981" stopOpacity={0} />
             </RadialGradient>
           </Defs>
@@ -137,7 +147,6 @@ export default function MiloOrb({
         </Svg>
       </Animated.View>
 
-      {/* Layer 2 & 3: Core Orb + Inner Specular Highlight (Unified Vector, no overflow seams) */}
       <Animated.View
         style={[
           styles.coreLayer,
@@ -147,22 +156,19 @@ export default function MiloOrb({
       >
         <Svg width={canvasSize} height={canvasSize}>
           <Defs>
-            {/* Core gradient */}
             <SvgLinearGradient id={`${uid}_coreGrad`} x1="15%" y1="10%" x2="85%" y2="95%">
               <Stop offset="0%" stopColor="#6ffbbe" />
-              <Stop offset="48%" stopColor="#10b981" />
-              <Stop offset="100%" stopColor="#065f46" />
+              <Stop offset="50%" stopColor="#10b981" />
+              <Stop offset="100%" stopColor="#064e3b" />
             </SvgLinearGradient>
 
-            {/* Specular highlight gradient (smooth feather, no hard edges) */}
             <RadialGradient id={`${uid}_specularGrad`} cx="40%" cy="40%" r="60%">
-              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.45} />
-              <Stop offset="65%" stopColor="#ffffff" stopOpacity={0.15} />
+              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.42} />
+              <Stop offset="65%" stopColor="#ffffff" stopOpacity={0.12} />
               <Stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
             </RadialGradient>
           </Defs>
 
-          {/* Core circle */}
           <Circle
             cx={center}
             cy={center}
@@ -170,7 +176,6 @@ export default function MiloOrb({
             fill={`url(#${uid}_coreGrad)`}
           />
 
-          {/* Integrated vector specular highlight (never overflows or clips top-left) */}
           <Ellipse
             cx={specCenterX}
             cy={specCenterY}
@@ -181,13 +186,14 @@ export default function MiloOrb({
           />
         </Svg>
 
-        {/* Center Sparkle Icon */}
         {showIcon && (
           <View style={styles.iconOverlay}>
-            <Ionicons
-              name={state === 'thinking' ? 'sparkles' : 'sparkles-outline'}
-              size={iconSize}
-              color="#ffffff"
+            <MiloGlyph
+              size={glyphSize}
+              variant="face"
+              color="#042f24"
+              shellColor="#6ffbbe"
+              mood={state}
             />
           </View>
         )}
@@ -196,27 +202,28 @@ export default function MiloOrb({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  centeredLayer: {
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  coreLayer: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  iconOverlay: {
-    position: 'absolute',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    centeredLayer: {
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    coreLayer: {
+      justifyContent: 'center',
+      alignItems: 'center',
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.25,
+      shadowRadius: 8,
+      elevation: 5,
+    },
+    iconOverlay: {
+      position: 'absolute',
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+  });

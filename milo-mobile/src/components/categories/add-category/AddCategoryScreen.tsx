@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import { spacing } from '@/constants/theme';
 import AddFormLayout from '@/components/shared/AddFormLayout';
 import PrimaryActionButton from '@/components/shared/PrimaryActionButton';
 import { CategoryBudgetField, CategoryNameField, IconPreview } from './CategoryFields';
@@ -49,8 +50,8 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
       const cleaned = monthlyBudget.replace(/[^0-9.]/g, '');
       const num = parseFloat(cleaned);
       if (isNaN(num) || num <= 0) {
-        setBudgetError('Please enter a valid amount greater than 0');
-        Alert.alert('Invalid Budget', 'Please enter a valid positive number for the monthly budget.');
+        setBudgetError('Enter a valid amount greater than 0');
+        Alert.alert('Invalid Budget', 'Enter a valid positive number for the monthly limit.');
         return;
       }
       parsedBudget = Math.round(num * 100) / 100;
@@ -67,7 +68,6 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
       let budgetCreatedSuccessfully = false;
       let budgetErrorMessage: string | null = null;
 
-      // Budgets can only be set for top-level categories (parentCategoryId === null)
       if (parentCategoryId === null && parsedBudget !== null && parsedBudget > 0) {
         try {
           await createBudget({
@@ -90,16 +90,16 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
       if (budgetErrorMessage) {
         Alert.alert(
           'Category Created (Budget Notice)',
-          'Category "' + created.name + '" was created, but setting the budget failed: ' + budgetErrorMessage,
-          [{ text: 'OK', onPress: () => onDone ? onDone(categoryDraft) : onCancel?.() }],
+          `Category "${created.name}" was created, but setting the limit failed: ${budgetErrorMessage}`,
+          [{ text: 'OK', onPress: () => (onDone ? onDone(categoryDraft) : onCancel?.()) }],
         );
       } else if (onDone) {
         onDone(categoryDraft);
       } else {
         const successMsg = budgetCreatedSuccessfully
-          ? 'Successfully created category "' + created.name + '" with a $' + parsedBudget?.toFixed(2) + ' monthly budget.'
-          : 'Successfully created category "' + created.name + '".';
-        Alert.alert('Category Created', successMsg, [{ text: 'OK', onPress: onCancel }]);
+          ? `Created "${created.name}" with a $${parsedBudget?.toFixed(2)} monthly limit.`
+          : `Created "${created.name}".`;
+        Alert.alert('Created', successMsg, [{ text: 'OK', onPress: onCancel }]);
       }
     } catch (error) {
       Alert.alert(
@@ -113,11 +113,14 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
 
   return (
     <AddFormLayout
-      title="Add Category"
+      title="New Category"
       onCancel={onCancel}
     >
-      <IconPreview icon={icon} />
-      <CategoryNameField value={name} onChangeText={setName} />
+      <View style={styles.identityRow}>
+        <IconPreview icon={icon} />
+        <CategoryNameField value={name} onChangeText={setName} />
+      </View>
+
       <ParentCategoryDropdown
         selectedParentId={parentCategoryId}
         onSelect={(id) => {
@@ -128,6 +131,7 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
           }
         }}
       />
+
       {parentCategoryId === null && (
         <CategoryBudgetField
           value={monthlyBudget}
@@ -135,14 +139,26 @@ export default function AddCategoryScreen({ onCancel, onDone }: Props) {
           error={budgetError}
         />
       )}
+
       <IconGrid selected={icon} onSelect={setIcon} />
+
       <PrimaryActionButton
         label="Create Category"
         accessibilityLabel="Create Category"
-        icon="arrow-forward"
+        icon="check"
+        iconPosition="before"
         onPress={handleDone}
         isLoading={isSubmitting}
       />
     </AddFormLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  identityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.smMd,
+    width: '100%',
+  },
+});

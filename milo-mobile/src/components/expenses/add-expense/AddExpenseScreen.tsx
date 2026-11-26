@@ -85,7 +85,7 @@ export default function AddExpenseScreen({
     if (!result.isValid || !result.payload) {
       setErrors(result.errors);
       Alert.alert(
-        'Incomplete Cash Transaction',
+        'Incomplete Entry',
         'Please correct the highlighted fields before saving.',
       );
       return;
@@ -99,14 +99,14 @@ export default function AddExpenseScreen({
       } else {
         const formattedAmount = '$' + Math.abs(result.payload.amount).toFixed(2);
         Alert.alert(
-          'Cash Transaction Saved',
-          'Successfully saved ' + (result.payload.amount < 0 ? 'cash income' : 'cash expense') + ' of ' + formattedAmount + ' for "' + result.payload.note + '".',
+          'Saved',
+          `${result.payload.amount < 0 ? 'Income' : 'Expense'} of ${formattedAmount} recorded for "${result.payload.note}".`,
           [{ text: 'OK', onPress: resetForm }],
         );
       }
     } catch (error) {
       Alert.alert(
-        'Unable to Save Cash Transaction',
+        'Unable to Save',
         error instanceof Error ? error.message : 'An unexpected error occurred.',
       );
     } finally {
@@ -114,16 +114,15 @@ export default function AddExpenseScreen({
     }
   };
 
-  // When no onCancel is provided this is a tab — show "Clear" instead of "Cancel"
   const isTab = !onCancel;
 
   return (
     <AddFormLayout
-      title={values.type === 'income' ? 'Log Cash Income' : 'Log Cash Expense'}
+      title={values.type === 'income' ? 'Log Income' : 'Log Expense'}
       onCancel={isTab ? resetForm : onCancel}
       cancelLabel={isTab ? 'Clear' : undefined}
       cancelIcon={isTab ? 'refresh' : undefined}
-      contentTopSpacing={spacing.sm}
+      contentTopSpacing={spacing.xs}
     >
       <ExpenseTypeToggle
         value={values.type}
@@ -165,8 +164,8 @@ export default function AddExpenseScreen({
       />
 
       <PrimaryActionButton
-        label={values.type === 'income' ? 'Save Cash Income' : 'Save Cash Expense'}
-        accessibilityLabel={values.type === 'income' ? 'Save Cash Income' : 'Save Cash Expense'}
+        label={values.type === 'income' ? 'Save Income' : 'Save Expense'}
+        accessibilityLabel={values.type === 'income' ? 'Save Income' : 'Save Expense'}
         icon="check"
         iconPosition="before"
         onPress={handleSave}

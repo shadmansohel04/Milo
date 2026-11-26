@@ -1,8 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import theme from '@/constants/theme';
-
-const { colors, typography } = theme;
+import { typography, type ThemeColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface Props {
   label: string;
@@ -10,6 +9,9 @@ interface Props {
 }
 
 export default function SectionHeader({ label, right }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.row}>
       <Text style={styles.label}>{label}</Text>
@@ -18,30 +20,36 @@ export default function SectionHeader({ label, right }: Props) {
   );
 }
 
-export const sectionHeaderStyles = StyleSheet.create({
-  rightPrimary: {
-    ...typography.labelSm,
-    color: colors.primary,
-    fontWeight: '500',
-  },
-  rightOutline: {
-    ...typography.labelSm,
-    color: colors.outline,
-  },
-});
+export function useSectionHeaderStyles() {
+  const { colors } = useTheme();
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        rightPrimary: {
+          ...typography.labelSm,
+          color: colors.primary,
+        },
+        rightOutline: {
+          ...typography.labelSm,
+          color: colors.outline,
+        },
+      }),
+    [colors],
+  );
+}
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 4,
-  },
-  label: {
-    ...typography.labelSm,
-    color: colors.onSurfaceVariant,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 2,
+    },
+    label: {
+      ...typography.labelSm,
+      color: colors.onSurfaceVariant,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+  });

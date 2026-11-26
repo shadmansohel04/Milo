@@ -1,6 +1,13 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
-import theme from '@/constants/theme';
+import React, { useEffect, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { borderRadius, type ThemeColors } from '@/constants/theme';
+import { EASING_OUT, TIMING_EMPHASIS } from '@/constants/motion';
+import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
   value: number; // 0-100
@@ -8,26 +15,48 @@ type Props = {
   color?: string;
 };
 
-export default function ProgressBar({ value, height = 4, color = theme.colors.primary }: Props) {
+export default function ProgressBar({ value, height = 5, color }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const fillColor = color ?? colors.primary;
+
+  const clamped = Math.min(100, Math.max(0, value));
+  const animatedValue = useSharedValue(clamped);
+
+  useEffect(() => {
+    animatedValue.value = withTiming(clamped, {
+      duration: TIMING_EMPHASIS,
+      easing: EASING_OUT,
+    });
+  }, [animatedValue, clamped]);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${animatedValue.value}%`,
+  }));
+
   return (
     <View style={[styles.track, { height }]}>
-      <View
-        style={{
-          width: `${value}%`,
-          height: '100%',
-          backgroundColor: color,
-          borderRadius: theme.borderRadius.full,
-        }}
+      <Animated.View
+        style={[
+          styles.fill,
+          { backgroundColor: fillColor },
+          fillStyle,
+        ]}
       />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  track: {
-    width: '100%',
-    backgroundColor: theme.colors.surfaceContainerHighest,
-    borderRadius: theme.borderRadius.full,
-    overflow: 'hidden',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    track: {
+      width: '100%',
+      backgroundColor: colors.surfaceContainerHighest,
+      borderRadius: borderRadius.full,
+      overflow: 'hidden',
+    },
+    fill: {
+      height: '100%',
+      borderRadius: borderRadius.full,
+    },
+  });

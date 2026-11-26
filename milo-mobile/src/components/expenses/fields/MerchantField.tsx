@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import theme from '@/constants/theme';
-
-const { colors, spacing, borderRadius, typography } = theme;
+import {
+  borderRadius,
+  spacing,
+  typography,
+  withAlpha,
+  type ThemeColors,
+} from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface Props {
   value: string;
@@ -18,6 +23,8 @@ export default function MerchantField({
   onChangeText,
   onBlur,
 }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [focused, setFocused] = useState(false);
 
   const handleBlur = () => {
@@ -27,7 +34,7 @@ export default function MerchantField({
 
   return (
     <View style={styles.wrapper}>
-      <Text style={styles.label}>Merchant / Store</Text>
+      <Text style={styles.label}>Merchant</Text>
       <View
         style={[
           styles.container,
@@ -37,7 +44,7 @@ export default function MerchantField({
       >
         <MaterialIcons
           name="storefront"
-          size={20}
+          size={19}
           color={focused ? colors.primary : colors.outline}
           style={styles.icon}
         />
@@ -49,8 +56,8 @@ export default function MerchantField({
           onFocus={() => setFocused(true)}
           onBlur={handleBlur}
           maxLength={255}
-          placeholder="e.g. Trader Joe's, Target, Uber"
-          placeholderTextColor={theme.withAlpha(colors.outline, 0.4)}
+          placeholder="Trader Joe's, Target, Uber"
+          placeholderTextColor={withAlpha(colors.outline, 0.45)}
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           returnKeyType="next"
@@ -61,53 +68,53 @@ export default function MerchantField({
   );
 }
 
-const styles = StyleSheet.create({
-  wrapper: {
-    width: '100%',
-  },
-  label: {
-    ...typography.labelSm,
-    color: colors.onSurfaceVariant,
-    fontWeight: '500',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  container: {
-    width: '100%',
-    height: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceContainerLow,
-    borderRadius: borderRadius.xl,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1.5,
-    borderColor: colors.transparent,
-  },
-  containerFocused: {
-    backgroundColor: colors.surfaceContainer,
-    borderColor: colors.primary,
-  },
-  containerError: {
-    borderColor: colors.error,
-  },
-  icon: {
-    marginRight: spacing.sm,
-  },
-  input: {
-    ...typography.bodyLg,
-    flex: 1,
-    color: colors.onSurface,
-    paddingVertical: 0,
-    margin: 0,
-    lineHeight: undefined,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-  },
-  errorText: {
-    ...typography.bodySm,
-    color: colors.error,
-    marginTop: 4,
-    marginLeft: 4,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    wrapper: {
+      width: '100%',
+    },
+    label: {
+      ...typography.labelSm,
+      color: colors.onSurfaceVariant,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+      marginBottom: 6,
+    },
+    container: {
+      width: '100%',
+      height: 52,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceContainerLow,
+      borderRadius: borderRadius.xl,
+      paddingHorizontal: spacing.md,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+    },
+    containerFocused: {
+      backgroundColor: colors.surfaceContainer,
+      borderColor: colors.primary,
+    },
+    containerError: {
+      borderColor: colors.error,
+    },
+    icon: {
+      marginRight: spacing.sm,
+    },
+    input: {
+      ...typography.bodyLg,
+      flex: 1,
+      color: colors.onSurface,
+      paddingVertical: 0,
+      margin: 0,
+      lineHeight: undefined,
+      textAlignVertical: 'center',
+      includeFontPadding: false,
+    },
+    errorText: {
+      ...typography.bodySm,
+      color: colors.errorText,
+      marginTop: spacing.xs,
+      marginLeft: spacing.xs,
+    },
+  });

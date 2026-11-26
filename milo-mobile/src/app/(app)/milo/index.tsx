@@ -1,13 +1,15 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
   FlatList,
-  StyleSheet,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Keyboard,
+  StatusBar,
+  StyleSheet,
+  View,
 } from 'react-native';
-import { spacing } from '@/constants/theme';
+import { spacing, type ThemeColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import ChatAmbientBackground from '@/components/chat/ChatAmbientBackground';
 import ChatHeader from '@/components/chat/ChatHeader';
 import ChatWelcome from '@/components/chat/ChatWelcome';
@@ -18,6 +20,9 @@ import { useChat } from '@/hooks/use-chat';
 import type { ChatMessage } from '@/components/chat/types';
 
 export default function MiloChatScreen() {
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const {
     messages,
     isGenerating,
@@ -35,13 +40,11 @@ export default function MiloChatScreen() {
   };
 
   const handleInputFocus = () => {
-    // Snap immediately and track keyboard presentation animation
     scrollToBottom(true);
     setTimeout(() => scrollToBottom(true), 80);
     setTimeout(() => scrollToBottom(true), 250);
   };
 
-  // Keyboard show listener to track visibility and snap conversation
   useEffect(() => {
     const sub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
@@ -68,18 +71,15 @@ export default function MiloChatScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Living Animated Ambient Gradient Background */}
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <ChatAmbientBackground />
-
-      {/* Steady, permanent header with zero layout shifts */}
       <ChatHeader onClearChat={clearMessages} messageCount={messages.length} />
 
       <KeyboardAvoidingView
         style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={0}
       >
-        {/* Unified, continuous FlatList that never unmounts */}
         <FlatList
           ref={flatListRef}
           data={messages}
@@ -99,7 +99,6 @@ export default function MiloChatScreen() {
           }}
         />
 
-        {/* Floating bottom input dock is permanently anchored at the bottom */}
         <ChatInputBar
           onSend={sendMessage}
           onVoicePress={() => setIsVoiceActive(true)}
@@ -108,7 +107,6 @@ export default function MiloChatScreen() {
         />
       </KeyboardAvoidingView>
 
-      {/* Voice Call Modal */}
       <VoiceCallModal
         visible={isVoiceActive}
         onClose={() => setIsVoiceActive(false)}
@@ -117,20 +115,21 @@ export default function MiloChatScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#101418',
-  },
-  keyboardContainer: {
-    flex: 1,
-  },
-  emptyScroll: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  listContent: {
-    paddingVertical: spacing.sm,
-    gap: 4,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colors.surface,
+    },
+    keyboardContainer: {
+      flex: 1,
+    },
+    emptyScroll: {
+      flexGrow: 1,
+      justifyContent: 'center',
+    },
+    listContent: {
+      paddingVertical: spacing.sm,
+      gap: 4,
+    },
+  });

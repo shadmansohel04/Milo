@@ -70,6 +70,11 @@ export type ThemeColors = {
   errorMuted: string;
   errorBorder: string;
   transparent: string;
+  warning: string;
+  warningMuted: string;
+  positive: string;
+  positiveMuted: string;
+  accentCyan: string;
 };
 
 export type ThemeColor = keyof ThemeColors;
@@ -83,7 +88,7 @@ export const darkColors: ThemeColors = {
   primary: '#4edea3',
   onPrimary: '#003824',
   primaryContainer: '#10b981',
-  onPrimaryContainer: '#00422b',
+  onPrimaryContainer: '#00291a',
   primaryFixed: '#6ffbbe',
   primaryFixedDim: '#4edea3',
   onPrimaryFixed: '#002113',
@@ -111,43 +116,48 @@ export const darkColors: ThemeColors = {
   onTertiaryFixedVariant: '#005137',
 
   // Surface & Background
-  background: '#101418',
-  onBackground: '#e0e3e8',
-  surface: '#101418',
-  surfaceDim: '#101418',
+  background: '#0d1115',
+  onBackground: '#e4e8ec',
+  surface: '#0d1115',
+  surfaceDim: '#0b0f13',
   surfaceBright: '#363a3e',
-  surfaceContainerLowest: '#0b0f13',
-  surfaceContainerLow: '#181c20',
-  surfaceContainer: '#1c2024',
-  surfaceContainerHigh: '#262a2f',
-  surfaceContainerHighest: '#31353a',
-  surfaceVariant: '#31353a',
-  onSurface: '#e0e3e8',
-  onSurfaceVariant: '#bbcabf',
+  surfaceContainerLowest: '#080b0e',
+  surfaceContainerLow: '#14191e',
+  surfaceContainer: '#1a2026',
+  surfaceContainerHigh: '#222930',
+  surfaceContainerHighest: '#2d353e',
+  surfaceVariant: '#2d353e',
+  onSurface: '#e4e8ec',
+  onSurfaceVariant: '#a8b6ad',
   surfaceTint: '#4edea3',
-  inverseSurface: '#e0e3e8',
+  inverseSurface: '#e4e8ec',
   inverseOnSurface: '#2d3135',
 
   // Outline & Error
-  outline: '#86948a',
-  outlineVariant: '#3c4a42',
+  outline: '#7f8d84',
+  outlineVariant: '#34413a',
   error: '#ffb4ab',
-  errorText: '#BA1A1A',
+  errorText: '#ff897d',
   onError: '#690005',
   errorContainer: '#93000a',
   onErrorContainer: '#ffdad6',
 
   // Extended Semantic Design Tokens
-  scrim: 'rgba(0, 0, 0, 0.75)',
+  scrim: 'rgba(0, 0, 0, 0.72)',
   shadow: '#000000',
   borderSubtle: 'rgba(255, 255, 255, 0.08)',
   borderFaint: 'rgba(255, 255, 255, 0.04)',
-  surfaceTranslucent: 'rgba(16, 20, 24, 0.85)',
+  surfaceTranslucent: 'rgba(13, 17, 21, 0.90)',
   onBrand: '#ffffff',
   link: '#4edea3',
-  errorMuted: 'rgba(186, 26, 26, 0.12)',
-  errorBorder: 'rgba(239, 68, 68, 0.3)',
+  errorMuted: 'rgba(255, 137, 125, 0.12)',
+  errorBorder: 'rgba(255, 137, 125, 0.28)',
   transparent: 'transparent',
+  warning: '#fbbf24',
+  warningMuted: 'rgba(251, 191, 36, 0.14)',
+  positive: '#4edea3',
+  positiveMuted: 'rgba(78, 222, 163, 0.14)',
+  accentCyan: '#5eead4',
 } as const;
 
 /**
@@ -157,7 +167,7 @@ export const lightColors: ThemeColors = {
   // Primary
   primary: '#006c49',
   onPrimary: '#ffffff',
-  primaryContainer: '#6ffbbe',
+  primaryContainer: '#10b981',
   onPrimaryContainer: '#002113',
   primaryFixed: '#6ffbbe',
   primaryFixedDim: '#4edea3',
@@ -176,36 +186,36 @@ export const lightColors: ThemeColors = {
   onSecondaryFixedVariant: '#0b513d',
 
   // Tertiary
-  tertiary: '#3d6473',
+  tertiary: '#0f766e',
   onTertiary: '#ffffff',
-  tertiaryContainer: '#c1e9fb',
-  onTertiaryContainer: '#001f29',
+  tertiaryContainer: '#ccfbf1',
+  onTertiaryContainer: '#042f2e',
   tertiaryFixed: '#68fcbf',
   tertiaryFixedDim: '#45dfa4',
   onTertiaryFixed: '#002114',
   onTertiaryFixedVariant: '#005137',
 
   // Surface & Background
-  background: '#f5f7f5',
-  onBackground: '#191c1a',
-  surface: '#f5f7f5',
-  surfaceDim: '#d8dcd7',
-  surfaceBright: '#f5f7f5',
+  background: '#f4f6f4',
+  onBackground: '#151917',
+  surface: '#f4f6f4',
+  surfaceDim: '#dde2dd',
+  surfaceBright: '#ffffff',
   surfaceContainerLowest: '#ffffff',
-  surfaceContainerLow: '#eff3ef',
-  surfaceContainer: '#e9ede9',
-  surfaceContainerHigh: '#e3e7e3',
-  surfaceContainerHighest: '#dde2de',
-  surfaceVariant: '#dde5df',
-  onSurface: '#191c1a',
-  onSurfaceVariant: '#414943',
+  surfaceContainerLow: '#ffffff',
+  surfaceContainer: '#edf1ed',
+  surfaceContainerHigh: '#e4e9e4',
+  surfaceContainerHighest: '#dae0da',
+  surfaceVariant: '#dae0da',
+  onSurface: '#151917',
+  onSurfaceVariant: '#4a544d',
   surfaceTint: '#006c49',
   inverseSurface: '#2e312f',
   inverseOnSurface: '#eff1ed',
 
   // Outline & Error
-  outline: '#717973',
-  outlineVariant: '#c1c9c3',
+  outline: '#6a746d',
+  outlineVariant: '#c7d0c9',
   error: '#ba1a1a',
   errorText: '#ba1a1a',
   onError: '#ffffff',
@@ -213,16 +223,21 @@ export const lightColors: ThemeColors = {
   onErrorContainer: '#410002',
 
   // Extended Semantic Design Tokens
-  scrim: 'rgba(0, 0, 0, 0.45)',
-  shadow: '#000000',
-  borderSubtle: 'rgba(0, 0, 0, 0.08)',
-  borderFaint: 'rgba(0, 0, 0, 0.04)',
-  surfaceTranslucent: 'rgba(245, 247, 245, 0.88)',
+  scrim: 'rgba(15, 20, 18, 0.48)',
+  shadow: '#0f1412',
+  borderSubtle: 'rgba(15, 20, 18, 0.08)',
+  borderFaint: 'rgba(15, 20, 18, 0.04)',
+  surfaceTranslucent: 'rgba(244, 246, 244, 0.92)',
   onBrand: '#ffffff',
   link: '#006c49',
   errorMuted: 'rgba(186, 26, 26, 0.08)',
-  errorBorder: 'rgba(186, 26, 26, 0.25)',
+  errorBorder: 'rgba(186, 26, 26, 0.24)',
   transparent: 'transparent',
+  warning: '#b45309',
+  warningMuted: 'rgba(180, 83, 9, 0.10)',
+  positive: '#006c49',
+  positiveMuted: 'rgba(0, 108, 73, 0.10)',
+  accentCyan: '#0f766e',
 } as const;
 
 /**
@@ -271,149 +286,145 @@ export function withAlpha(color: string, alpha: number): string {
 }
 
 /**
- * Converted from rem to unitless pixels (1rem = 16px)
+ * Strict 4pt/8pt spacing grid
  */
 export const spacing = {
-  xs: 4,      // 0.25rem
-  sm: 8,      // 0.5rem
-  md: 16,     // 1rem
-  lg: 24,     // 1.5rem
-  xl: 42,     // 2.25rem
-  xxl: 80,    // 5rem
-  margin: 20, // 1.25rem
-  marginTop: 60, // 1.25rem
-  gutter: 16, // 1rem
+  xxs: 2,
+  xs: 4,
+  sm: 8,
+  smMd: 12,
+  md: 16,
+  mdLg: 20,
+  lg: 24,
+  xl: 32,
+  xxl: 64,
+  margin: 20,
+  marginTop: 48,
+  gutter: 16,
+  tabBarClearance: 96,
 } as const;
 
 export const borderRadius = {
-  DEFAULT: 4, // 0.25rem
-  sm: 4,      // 0.25rem
-  md: 6,      // 0.375rem
-  lg: 8,      // 0.5rem
-  xl: 12,     // 0.75rem
-  xxl: 24,    // 1.5rem
+  DEFAULT: 4,
+  sm: 4,
+  md: 8,
+  lg: 12,
+  xl: 16,
+  xxl: 24,
   full: 9999,
 } as const;
 
-/**
- * Note: Ensure you load the exact font weights via expo-font or react-native-asset.
- * On Android/iOS, custom fonts often require weight-specific family names
- * (e.g., 'PlusJakartaSans-Bold') depending on your font setup.
- */
 export const fontFamilies = {
   jakarta: 'Plus Jakarta Sans',
   inter: 'Inter',
 } as const;
 
+export const tabularNums: TextStyle = {
+  fontVariant: ['tabular-nums'],
+};
+
 export const typography: Record<string, TextStyle> = {
   headlineXl: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 40,
     lineHeight: 48,
-    letterSpacing: -1.2, // -0.03em * 40
+    letterSpacing: -1.2,
     fontWeight: '700',
   },
   headlineXlMobile: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.8, // -0.025em * 32
+    lineHeight: 38,
+    letterSpacing: -0.8,
     fontWeight: '700',
   },
   headlineLg: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 32,
-    lineHeight: 40,
-    letterSpacing: -0.64, // -0.02em * 32
-    fontWeight: '600',
+    lineHeight: 38,
+    letterSpacing: -0.64,
+    fontWeight: '700',
   },
   headlineLgMobile: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 26,
-    lineHeight: 34,
-    letterSpacing: -0.52, // -0.02em * 26
-    fontWeight: '600',
+    lineHeight: 32,
+    letterSpacing: -0.52,
+    fontWeight: '700',
   },
   headlineMd: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 22,
-    lineHeight: 30,
-    letterSpacing: -0.33, // -0.015em * 22
+    lineHeight: 28,
+    letterSpacing: -0.35,
     fontWeight: '600',
   },
   headlineSm: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 18,
-    lineHeight: 26,
-    letterSpacing: -0.18, // -0.01em * 18
+    lineHeight: 24,
+    letterSpacing: -0.2,
     fontWeight: '600',
   },
   titleMd: {
-    fontFamily: fontFamilies.jakarta,
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 16,
+    lineHeight: 22,
+    letterSpacing: -0.15,
+    fontWeight: '600',
+  },
+  titleMediumMobile: {
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: -0.1,
     fontWeight: '600',
   },
   titleSm: {
-    fontFamily: fontFamilies.jakarta,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: '600',
   },
   metricDisplay: {
-    fontFamily: fontFamilies.jakarta,
     fontSize: 36,
-    lineHeight: 44,
-    letterSpacing: -1.08, // -0.03em * 36
+    lineHeight: 42,
+    letterSpacing: -1.0,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   metricDisplayMobile: {
-    fontFamily: fontFamilies.jakarta,
-    fontSize: 28,
+    fontSize: 30,
     lineHeight: 36,
-    letterSpacing: -0.7, // -0.025em * 28
+    letterSpacing: -0.75,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   bodyLg: {
-    fontFamily: fontFamilies.inter,
     fontSize: 16,
-    lineHeight: 24,
-    letterSpacing: -0.16, // -0.01em * 16
+    lineHeight: 22,
+    letterSpacing: -0.1,
     fontWeight: '400',
   },
   bodyMd: {
-    fontFamily: fontFamilies.inter,
     fontSize: 14,
     lineHeight: 20,
     letterSpacing: 0,
     fontWeight: '400',
   },
   bodySm: {
-    fontFamily: fontFamilies.inter,
     fontSize: 12,
-    lineHeight: 18,
-    letterSpacing: 0.12, // 0.01em * 12
+    lineHeight: 16,
+    letterSpacing: 0.1,
     fontWeight: '400',
   },
   labelLg: {
-    fontFamily: fontFamilies.inter,
     fontSize: 14,
     lineHeight: 20,
-    letterSpacing: 0.14, // 0.01em * 14
+    letterSpacing: 0.1,
     fontWeight: '600',
   },
   labelMd: {
-    fontFamily: fontFamilies.inter,
     fontSize: 12,
     lineHeight: 16,
-    letterSpacing: 0.24, // 0.02em * 12
+    letterSpacing: 0.2,
     fontWeight: '500',
   },
   labelSm: {
-    fontFamily: fontFamilies.inter,
-    fontSize: 10,
+    fontSize: 11,
     lineHeight: 14,
-    letterSpacing: 0.6, // 0.06em * 10
+    letterSpacing: 0.4,
     fontWeight: '600',
   },
 } as const;
@@ -426,6 +437,7 @@ export const theme = {
   borderRadius,
   fontFamilies,
   typography,
+  tabularNums,
   withAlpha,
   getTheme,
 } as const;

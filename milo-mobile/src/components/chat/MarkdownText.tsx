@@ -1,16 +1,18 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { colors, typography } from '@/constants/theme';
+import { StyleSheet, Text, View } from 'react-native';
+import { colors as defaultColors, typography, type ThemeColors } from '@/constants/theme';
 
 interface MarkdownTextProps {
   content: string;
+  colors?: ThemeColors;
 }
 
-/**
- * Parses inline formatting: **bold**, *italic*, and `code`
- */
-function renderInline(text: string, baseStyle: any, keyPrefix: string): React.ReactNode {
-  // Regex matches **bold**, *italic*, or `code`
+function renderInline(
+  text: string,
+  baseStyle: any,
+  keyPrefix: string,
+  styles: ReturnType<typeof createStyles>,
+): React.ReactNode {
   const tokenRegex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
   const parts = text.split(tokenRegex);
 
@@ -47,11 +49,15 @@ function renderInline(text: string, baseStyle: any, keyPrefix: string): React.Re
 
 /**
  * Native, zero-dependency Markdown renderer for Milo's chat bubbles.
- * Supports paragraphs, bulleted lists (*, -, •), numbered lists (1.), headings (#), and inline bold/italic.
+ * Pure function (hook-free) so it stays testable standalone while supporting theme colors.
  */
-export default function MarkdownText({ content }: MarkdownTextProps) {
+export default function MarkdownText({
+  content,
+  colors = defaultColors,
+}: MarkdownTextProps) {
   if (!content) return null;
 
+  const styles = createStyles(colors);
   const lines = content.split(/\r?\n/);
   const elements: React.ReactNode[] = [];
 
@@ -60,14 +66,12 @@ export default function MarkdownText({ content }: MarkdownTextProps) {
     const trimmed = rawLine.trim();
 
     if (!trimmed) {
-      // Small paragraph spacer for blank lines (except first or last)
       if (i > 0 && i < lines.length - 1 && lines[i - 1]?.trim()) {
         elements.push(<View key={`spacer-${i}`} style={styles.paragraphSpacer} />);
       }
       continue;
     }
 
-    // Heading (###, ##, #)
     const headerMatch = trimmed.match(/^(#{1,3})\s+(.*)$/);
     if (headerMatch) {
       const level = headerMatch[1].length;
@@ -75,13 +79,12 @@ export default function MarkdownText({ content }: MarkdownTextProps) {
       const headerStyle = level === 1 ? styles.h1 : level === 2 ? styles.h2 : styles.h3;
       elements.push(
         <Text key={`h-${i}`} style={[styles.baseText, headerStyle]}>
-          {renderInline(title, headerStyle, `h-${i}`)}
+          {renderInline(title, headerStyle, `h-${i}`, styles)}
         </Text>,
       );
       continue;
     }
 
-    // Bullet lists: *, -, •
     const bulletMatch = trimmed.match(/^(\*|-|•)\s+(.*)$/);
     if (bulletMatch) {
       const bulletBody = bulletMatch[2];
@@ -89,14 +92,13 @@ export default function MarkdownText({ content }: MarkdownTextProps) {
         <View key={`bullet-${i}`} style={styles.bulletRow}>
           <Text style={styles.bulletSymbol}>•</Text>
           <Text style={[styles.baseText, styles.bulletText]}>
-            {renderInline(bulletBody, styles.baseText, `b-${i}`)}
+            {renderInline(bulletBody, styles.baseText, `b-${i}`, styles)}
           </Text>
         </View>,
       );
       continue;
     }
 
-    // Numbered lists: 1. , 2. , etc.
     const numberMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
     if (numberMatch) {
       const num = numberMatch[1];
@@ -105,17 +107,16 @@ export default function MarkdownText({ content }: MarkdownTextProps) {
         <View key={`num-${i}`} style={styles.bulletRow}>
           <Text style={styles.bulletNumber}>{num}.</Text>
           <Text style={[styles.baseText, styles.bulletText]}>
-            {renderInline(numBody, styles.baseText, `n-${i}`)}
+            {renderInline(numBody, styles.baseText, `n-${i}`, styles)}
           </Text>
         </View>,
       );
       continue;
     }
 
-    // Standard paragraph line
     elements.push(
       <Text key={`p-${i}`} style={[styles.baseText, styles.paragraph]}>
-        {renderInline(rawLine, styles.baseText, `p-${i}`)}
+        {renderInline(rawLine, styles.baseText, `p-${i}`, styles)}
       </Text>,
     );
   }
@@ -123,77 +124,78 @@ export default function MarkdownText({ content }: MarkdownTextProps) {
   return <View style={styles.container}>{elements}</View>;
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: 2,
-  },
-  baseText: {
-    ...typography.bodyMd,
-    color: colors.onSurface,
-    lineHeight: 22,
-  },
-  paragraph: {
-    marginVertical: 1,
-  },
-  paragraphSpacer: {
-    height: 6,
-  },
-  bold: {
-    fontWeight: '700',
-    color: colors.onSurface,
-  },
-  italic: {
-    fontStyle: 'italic',
-  },
-  code: {
-    fontFamily: 'monospace',
-    backgroundColor: colors.surfaceContainerHighest,
-    color: colors.primary,
-    fontSize: 13,
-  },
-  h1: {
-    ...typography.titleMd,
-    fontWeight: '700',
-    color: colors.onSurface,
-    marginTop: 6,
-    marginBottom: 2,
-  },
-  h2: {
-    ...typography.titleSm,
-    fontWeight: '700',
-    color: colors.onSurface,
-    marginTop: 4,
-    marginBottom: 2,
-  },
-  h3: {
-    ...typography.bodyMd,
-    fontWeight: '700',
-    color: colors.primary,
-    marginTop: 2,
-    marginBottom: 1,
-  },
-  bulletRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginVertical: 2,
-    paddingLeft: 2,
-  },
-  bulletSymbol: {
-    ...typography.bodyMd,
-    color: colors.primary,
-    fontSize: 16,
-    lineHeight: 22,
-    width: 14,
-  },
-  bulletNumber: {
-    ...typography.bodyMd,
-    fontWeight: '700',
-    color: colors.primary,
-    lineHeight: 22,
-    width: 20,
-  },
-  bulletText: {
-    flex: 1,
-    lineHeight: 22,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      gap: 2,
+    },
+    baseText: {
+      ...typography.bodyMd,
+      color: colors.onSurface,
+      lineHeight: 22,
+    },
+    paragraph: {
+      marginVertical: 1,
+    },
+    paragraphSpacer: {
+      height: 6,
+    },
+    bold: {
+      fontWeight: '700',
+      color: colors.onSurface,
+    },
+    italic: {
+      fontStyle: 'italic',
+    },
+    code: {
+      fontFamily: 'monospace',
+      backgroundColor: colors.surfaceContainerHighest,
+      color: colors.primary,
+      fontSize: 13,
+    },
+    h1: {
+      ...typography.titleMd,
+      fontWeight: '700',
+      color: colors.onSurface,
+      marginTop: 6,
+      marginBottom: 2,
+    },
+    h2: {
+      ...typography.titleSm,
+      fontWeight: '700',
+      color: colors.onSurface,
+      marginTop: 4,
+      marginBottom: 2,
+    },
+    h3: {
+      ...typography.bodyMd,
+      fontWeight: '700',
+      color: colors.primary,
+      marginTop: 2,
+      marginBottom: 1,
+    },
+    bulletRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      marginVertical: 2,
+      paddingLeft: 2,
+    },
+    bulletSymbol: {
+      ...typography.bodyMd,
+      color: colors.primary,
+      fontSize: 16,
+      lineHeight: 22,
+      width: 14,
+    },
+    bulletNumber: {
+      ...typography.bodyMd,
+      fontWeight: '700',
+      color: colors.primary,
+      lineHeight: 22,
+      width: 20,
+    },
+    bulletText: {
+      flex: 1,
+      lineHeight: 22,
+    },
+  });

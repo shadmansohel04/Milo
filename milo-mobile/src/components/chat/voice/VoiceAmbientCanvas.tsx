@@ -1,13 +1,13 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, View, Dimensions } from 'react-native';
-import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
+import { Dimensions, StyleSheet, View } from 'react-native';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Animated, {
-  useSharedValue,
+  Easing,
   useAnimatedStyle,
+  useSharedValue,
   withRepeat,
   withSequence,
   withTiming,
-  Easing,
 } from 'react-native-reanimated';
 import type { VoiceState } from '@/services/voice-api';
 
@@ -18,20 +18,20 @@ interface VoiceAmbientCanvasProps {
   isMuted?: boolean;
 }
 
-export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: VoiceAmbientCanvasProps) {
-  // Orb 1: Upper-center ambient light bloom (Emerald / Cyan)
+export default function VoiceAmbientCanvas({
+  voiceState,
+  isMuted = false,
+}: VoiceAmbientCanvasProps) {
   const orb1Scale = useSharedValue(1);
   const orb1Opacity = useSharedValue(0.4);
   const orb1DriftX = useSharedValue(0);
   const orb1DriftY = useSharedValue(0);
 
-  // Orb 2: Lower-center ambient light bloom (Cyan / Indigo)
   const orb2Scale = useSharedValue(1);
   const orb2Opacity = useSharedValue(0.3);
   const orb2DriftX = useSharedValue(0);
   const orb2DriftY = useSharedValue(0);
 
-  // Continuous drifting figure-8 motion
   useEffect(() => {
     orb1DriftX.value = withRepeat(
       withSequence(
@@ -68,7 +68,6 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
     );
   }, [orb1DriftX, orb1DriftY, orb2DriftX, orb2DriftY]);
 
-  // State-dependent breathing and intensity
   useEffect(() => {
     if (isMuted) {
       orb1Scale.value = withTiming(0.85, { duration: 600 });
@@ -80,11 +79,10 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
 
     switch (voiceState) {
       case 'thinking':
-        // Mesmerizing pulsing rhythm during AI inference
         orb1Scale.value = withRepeat(
           withSequence(
-            withTiming(1.3, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
-            withTiming(0.9, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
+            withTiming(1.28, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
+            withTiming(0.92, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
           ),
           -1,
           true,
@@ -99,15 +97,15 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
         );
         orb2Scale.value = withRepeat(
           withSequence(
-            withTiming(1.2, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
-            withTiming(0.85, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
+            withTiming(1.18, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
+            withTiming(0.86, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
           ),
           -1,
           true,
         );
         orb2Opacity.value = withRepeat(
           withSequence(
-            withTiming(0.45, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
+            withTiming(0.42, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
             withTiming(0.2, { duration: 2200, easing: Easing.inOut(Easing.ease) }),
           ),
           -1,
@@ -116,7 +114,6 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
         break;
 
       case 'speaking':
-        // Dynamic, high-presence aura when Milo is talking
         orb1Scale.value = withRepeat(
           withSequence(
             withTiming(1.22, { duration: 800, easing: Easing.inOut(Easing.sin) }),
@@ -125,7 +122,7 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
           -1,
           true,
         );
-        orb1Opacity.value = withTiming(0.65, { duration: 400 });
+        orb1Opacity.value = withTiming(0.62, { duration: 400 });
         orb2Scale.value = withRepeat(
           withSequence(
             withTiming(1.15, { duration: 1000, easing: Easing.inOut(Easing.sin) }),
@@ -139,7 +136,6 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
 
       case 'listening':
       default:
-        // Calm, serene ambient resting state
         orb1Scale.value = withRepeat(
           withSequence(
             withTiming(1.1, { duration: 3400, easing: Easing.inOut(Easing.ease) }),
@@ -180,24 +176,21 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
     opacity: orb2Opacity.value,
   }));
 
-  // Determine gradient colors based on state
   const isThinking = voiceState === 'thinking';
-  const colorOrb1Inner = isThinking ? '#6366f1' : '#10b981'; // Indigo vs Emerald
-  const colorOrb1Mid = isThinking ? '#8b5cf6' : '#06b6d4'; // Violet vs Cyan
-  const colorOrb2Inner = isThinking ? '#3b82f6' : '#0ea5e9'; // Blue vs Sky
+  const colorOrb1Inner = isThinking ? '#14b8a6' : '#10b981';
+  const colorOrb1Mid = isThinking ? '#5eead4' : '#06b6d4';
+  const colorOrb2Inner = isThinking ? '#0f766e' : '#0ea5e9';
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {/* Deep Space Obsidian Base Layer */}
       <View style={styles.darkBase} />
 
-      {/* Upper Ambient Glow */}
       <Animated.View style={[styles.orb1Container, animatedOrb1Style]}>
         <Svg width={SCREEN_WIDTH * 1.3} height={SCREEN_HEIGHT * 0.65} viewBox="0 0 500 500">
           <Defs>
             <RadialGradient id="auroraGlow1" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
-              <Stop offset="0%" stopColor={colorOrb1Inner} stopOpacity="0.8" />
-              <Stop offset="45%" stopColor={colorOrb1Mid} stopOpacity="0.4" />
+              <Stop offset="0%" stopColor={colorOrb1Inner} stopOpacity="0.72" />
+              <Stop offset="45%" stopColor={colorOrb1Mid} stopOpacity="0.34" />
               <Stop offset="75%" stopColor="#047857" stopOpacity="0.1" />
               <Stop offset="100%" stopColor="#070a0e" stopOpacity="0" />
             </RadialGradient>
@@ -206,14 +199,13 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
         </Svg>
       </Animated.View>
 
-      {/* Lower Ambient Glow */}
       <Animated.View style={[styles.orb2Container, animatedOrb2Style]}>
         <Svg width={SCREEN_WIDTH * 1.2} height={SCREEN_HEIGHT * 0.6} viewBox="0 0 500 500">
           <Defs>
             <RadialGradient id="auroraGlow2" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
-              <Stop offset="0%" stopColor={colorOrb2Inner} stopOpacity="0.75" />
-              <Stop offset="50%" stopColor="#818cf8" stopOpacity="0.3" />
-              <Stop offset="80%" stopColor="#0c4a6e" stopOpacity="0.08" />
+              <Stop offset="0%" stopColor={colorOrb2Inner} stopOpacity="0.65" />
+              <Stop offset="50%" stopColor="#2dd4bf" stopOpacity="0.24" />
+              <Stop offset="80%" stopColor="#064e3b" stopOpacity="0.08" />
               <Stop offset="100%" stopColor="#070a0e" stopOpacity="0" />
             </RadialGradient>
           </Defs>
@@ -221,7 +213,6 @@ export default function VoiceAmbientCanvas({ voiceState, isMuted = false }: Voic
         </Svg>
       </Animated.View>
 
-      {/* Vignette Overlay for cinematic edge softness */}
       <View style={styles.vignetteOverlay} />
     </View>
   );

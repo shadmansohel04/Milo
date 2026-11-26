@@ -1,6 +1,9 @@
 import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { borderRadius, spacing } from '@/constants/theme';
+import { TIMING_FAST, TIMING_NORMAL } from '@/constants/motion';
+import PressableScale from '@/components/shared/PressableScale';
 import type { VoiceState, VoiceTranscript } from '@/services/voice-api';
 
 interface LiveTranscriptViewProps {
@@ -18,14 +21,13 @@ export default function LiveTranscriptView({
   isUserSpeaking,
   onSendPrompt,
 }: LiveTranscriptViewProps) {
-  // Determine what text to display
   let speakerBadge: string | null = null;
   let displayText: string | null = null;
-  let isThinking = voiceState === 'thinking';
+  const isThinking = voiceState === 'thinking';
 
   if (isUserSpeaking || (partialText && voiceState === 'listening')) {
     speakerBadge = 'You';
-    displayText = partialText || '...';
+    displayText = partialText || '…';
   } else if (voiceState === 'speaking' && latestTranscript?.speaker === 'milo') {
     speakerBadge = 'Milo';
     displayText = latestTranscript.text;
@@ -36,33 +38,39 @@ export default function LiveTranscriptView({
 
   return (
     <View style={styles.container}>
-      {/* Quick Prompt Chips (only shown when waiting for initial speech) */}
       {voiceState === 'listening' && !displayText && (
-        <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut.duration(200)} style={styles.promptChipsRow}>
-          <Pressable
+        <Animated.View
+          entering={FadeIn.duration(TIMING_NORMAL)}
+          exiting={FadeOut.duration(TIMING_FAST)}
+          style={styles.promptChipsRow}
+        >
+          <PressableScale
             onPress={() => onSendPrompt?.('What is my net worth?')}
-            style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+            haptic="light"
+            scale={0.96}
+            style={styles.chip}
           >
-            <Text style={styles.chipText}>"What is my net worth?"</Text>
-          </Pressable>
-          <Pressable
+            <Text style={styles.chipText}>Net worth</Text>
+          </PressableScale>
+          <PressableScale
             onPress={() => onSendPrompt?.('Show me my recent spending')}
-            style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+            haptic="light"
+            scale={0.96}
+            style={styles.chip}
           >
-            <Text style={styles.chipText}>"Recent spending"</Text>
-          </Pressable>
+            <Text style={styles.chipText}>Recent spending</Text>
+          </PressableScale>
         </Animated.View>
       )}
 
-      {/* Dynamic Subtitle Surface */}
       <View style={styles.captionSurface}>
         {isThinking ? (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.thinkingContainer}>
+          <Animated.View entering={FadeIn.duration(TIMING_FAST)} style={styles.thinkingContainer}>
             <View style={styles.thinkingDot} />
-            <Text style={styles.thinkingText}>Milo is thinking...</Text>
+            <Text style={styles.thinkingText}>Thinking…</Text>
           </Animated.View>
         ) : displayText ? (
-          <Animated.View entering={FadeIn.duration(200)} style={styles.transcriptContainer}>
+          <Animated.View entering={FadeIn.duration(TIMING_FAST)} style={styles.transcriptContainer}>
             {speakerBadge && (
               <View
                 style={[
@@ -85,9 +93,7 @@ export default function LiveTranscriptView({
             </Text>
           </Animated.View>
         ) : (
-          <Text style={styles.placeholderText}>
-            Speak naturally. Milo is listening...
-          </Text>
+          <Text style={styles.placeholderText}>Listening…</Text>
         )}
       </View>
     </View>
@@ -97,59 +103,57 @@ export default function LiveTranscriptView({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
-    paddingHorizontal: 24,
+    paddingHorizontal: spacing.lg,
     alignItems: 'center',
-    minHeight: 110,
+    minHeight: 108,
     justifyContent: 'flex-end',
-    marginBottom: 12,
+    marginBottom: spacing.smMd,
   },
   promptChipsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: spacing.sm,
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: spacing.md,
   },
   chip: {
-    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  chipPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    paddingHorizontal: spacing.md,
+    minHeight: 38,
+    justifyContent: 'center',
+    borderRadius: borderRadius.full,
   },
   chipText: {
-    color: '#34d399',
+    color: '#6ffbbe',
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   captionSurface: {
     width: '100%',
     minHeight: 64,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(15, 20, 26, 0.45)',
-    borderRadius: 18,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.smMd,
+    backgroundColor: 'rgba(13, 17, 21, 0.56)',
+    borderRadius: borderRadius.xl,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
   thinkingContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: spacing.sm,
   },
   thinkingDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#818cf8',
+    backgroundColor: '#5eead4',
   },
   thinkingText: {
-    color: '#c7d2fe',
+    color: '#ccfbf1',
     fontSize: 15,
     fontWeight: '500',
     letterSpacing: 0.2,
@@ -161,25 +165,25 @@ const styles = StyleSheet.create({
   speakerBadge: {
     paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 10,
+    borderRadius: borderRadius.full,
   },
   userBadge: {
-    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    backgroundColor: 'rgba(78, 222, 163, 0.18)',
   },
   miloBadge: {
-    backgroundColor: 'rgba(56, 189, 248, 0.2)',
+    backgroundColor: 'rgba(94, 234, 212, 0.18)',
   },
   speakerBadgeText: {
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   userBadgeText: {
-    color: '#34d399',
+    color: '#4edea3',
   },
   miloBadgeText: {
-    color: '#38bdf8',
+    color: '#5eead4',
   },
   transcriptText: {
     color: '#f8fafc',
@@ -189,7 +193,7 @@ const styles = StyleSheet.create({
     fontWeight: '400',
   },
   placeholderText: {
-    color: '#64748b',
+    color: '#94a3b8',
     fontSize: 14,
     textAlign: 'center',
     fontWeight: '400',

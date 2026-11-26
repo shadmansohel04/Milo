@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
-import { borderRadius, colors, spacing, typography } from '@/constants/theme';
+import { borderRadius, spacing, typography, type ThemeColors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import PressableScale from './PressableScale';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
@@ -24,10 +25,13 @@ export default function PrimaryActionButton({
   isLoading = false,
   onPress,
 }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   const iconElement = (
     <MaterialIcons
       name={icon}
-      size={iconPosition === 'before' ? 22 : 20}
+      size={iconPosition === 'before' ? 20 : 18}
       color={colors.onPrimary}
     />
   );
@@ -39,6 +43,7 @@ export default function PrimaryActionButton({
         accessibilityRole="button"
         onPress={onPress}
         disabled={isLoading}
+        haptic="medium"
         scale={0.98}
         style={[styles.button, isLoading && styles.buttonDisabled]}
       >
@@ -56,33 +61,35 @@ export default function PrimaryActionButton({
   );
 }
 
-const styles = StyleSheet.create({
-  wrapper: {
-    paddingTop: spacing.xs,
-    width: '100%',
-  },
-  button: {
-    width: '100%',
-    paddingVertical: 14,
-    paddingHorizontal: spacing.lg,
-    borderRadius: borderRadius.xl,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 8,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  text: {
-    ...typography.headlineSm,
-    color: colors.onPrimary,
-    fontWeight: '700',
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    wrapper: {
+      paddingTop: spacing.xs,
+      width: '100%',
+    },
+    button: {
+      width: '100%',
+      minHeight: 52,
+      paddingVertical: 14,
+      paddingHorizontal: spacing.lg,
+      borderRadius: borderRadius.xl,
+      backgroundColor: colors.primary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      shadowColor: colors.shadow,
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.18,
+      shadowRadius: 8,
+      elevation: 4,
+    },
+    buttonDisabled: {
+      opacity: 0.55,
+    },
+    text: {
+      ...typography.titleMd,
+      color: colors.onPrimary,
+      fontWeight: '700',
+    },
+  });

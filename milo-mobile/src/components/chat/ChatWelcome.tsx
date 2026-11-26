@@ -1,166 +1,135 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-} from 'react-native';
-import Animated, {
-  FadeIn,
-  FadeInUp,
-  FadeInDown,
-} from 'react-native-reanimated';
-import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
-import theme, { colors, spacing, borderRadius, typography } from '@/constants/theme';
+  borderRadius,
+  spacing,
+  typography,
+  withAlpha,
+  type ThemeColors,
+} from '@/constants/theme';
+import { STAGGER_MS, TIMING_NORMAL } from '@/constants/motion';
+import { useTheme } from '@/hooks/use-theme';
+import PressableScale from '@/components/shared/PressableScale';
 import MiloOrb from './MiloOrb';
 
 interface ChatWelcomeProps {
   onSelectPrompt: (prompt: string) => void;
 }
 
-const EXAMPLES = [
+const PROMPTS = [
   {
     id: '1',
-    label: 'How much did I spend this month?',
-    icon: 'credit-card',
+    label: 'Monthly spending so far',
     prompt: 'How much did I spend this month?',
   },
   {
     id: '2',
-    label: "What's my current net worth?",
-    icon: 'account-balance-wallet',
+    label: 'Current net worth',
     prompt: "What's my current net worth?",
   },
   {
     id: '3',
-    label: 'How are my budgets looking?',
-    icon: 'pie-chart',
+    label: 'Budget status',
     prompt: 'How are my budgets looking?',
   },
   {
     id: '4',
-    label: 'What are my bank balances?',
-    icon: 'account-balance',
+    label: 'Linked bank balances',
     prompt: 'What are my linked bank balances?',
   },
 ];
 
 export default function ChatWelcome({ onSelectPrompt }: ChatWelcomeProps) {
-  const handleExamplePress = (prompt: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    onSelectPrompt(prompt);
-  };
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={styles.container}>
-      {/* Centered Luminous Milo Hero */}
-      <Animated.View entering={FadeIn.duration(600)} style={styles.heroSection}>
-        <MiloOrb
-          size={84}
-          state="idle"
-        />
+      <Animated.View entering={FadeIn.duration(TIMING_NORMAL)} style={styles.heroSection}>
+        <MiloOrb size={90} state="idle" />
 
-        <Animated.View entering={FadeInUp.delay(100).springify().damping(15)} style={styles.textStack}>
-          <Text style={styles.heroTitle}>How can I help you today?</Text>
+        <Animated.View entering={FadeInUp.delay(60).springify().damping(18)} style={styles.textStack}>
+          <Text style={styles.heroTitle}>Milo</Text>
+          <Text style={styles.heroPrompt}>Ask anything about your ledger</Text>
         </Animated.View>
       </Animated.View>
 
-      {/* Gemini-Style Example Suggestions on the Page */}
-      <Animated.View entering={FadeInDown.delay(250).springify().damping(14)} style={styles.examplesContainer}>
-        <View style={styles.examplesGrid}>
-          {EXAMPLES.map((item) => (
-            <Pressable
-              key={item.id}
+      <View style={styles.promptsStack}>
+        {PROMPTS.map((item, idx) => (
+          <Animated.View
+            key={item.id}
+            entering={FadeInDown.delay(100 + idx * STAGGER_MS).springify().damping(18)}
+          >
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel={`Ask: ${item.label}`}
-              onPress={() => handleExamplePress(item.prompt)}
-              style={({ pressed }) => [
-                styles.exampleCard,
-                pressed && styles.exampleCardPressed,
-              ]}
+              onPress={() => onSelectPrompt(item.prompt)}
+              haptic="light"
+              scale={0.98}
+              style={styles.promptPill}
             >
-              <View style={styles.exampleIconWrap}>
-                <MaterialIcons name={item.icon as any} size={16} color={colors.primary} />
-              </View>
-              <Text style={styles.exampleText} numberOfLines={2}>
-                {item.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </Animated.View>
+              <Text style={styles.promptText}>{item.label}</Text>
+              <Ionicons name="arrow-up-outline" size={15} color={colors.primary} style={styles.arrowIcon} />
+            </PressableScale>
+          </Animated.View>
+        ))}
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.margin,
-    paddingTop: spacing.xs,
-    paddingBottom: spacing.lg,
-    gap: spacing.xl,
-  },
-  heroSection: {
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  textStack: {
-    alignItems: 'center',
-  },
-  heroTitle: {
-    ...typography.headlineLg,
-    color: colors.onSurface,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    textAlign: 'center',
-    fontSize: 24,
-  },
-  examplesContainer: {
-    width: '100%',
-    maxWidth: 390,
-  },
-  examplesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    justifyContent: 'center',
-  },
-  exampleCard: {
-    width: '48%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: theme.withAlpha(colors.surfaceContainerHigh, 0.65),
-    borderWidth: 1,
-    borderColor: theme.withAlpha(colors.outlineVariant, 0.4),
-    borderRadius: borderRadius.xl,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    minHeight: 56,
-  },
-  exampleCardPressed: {
-    backgroundColor: colors.surfaceContainerHighest,
-    borderColor: colors.primary,
-    transform: [{ scale: 0.97 }],
-  },
-  exampleIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: theme.withAlpha(colors.primary, 0.12),
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  exampleText: {
-    ...typography.bodySm,
-    color: colors.onSurface,
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '500',
-    lineHeight: 16,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: spacing.margin,
+      paddingBottom: spacing.lg,
+      gap: spacing.xl,
+    },
+    heroSection: {
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    textStack: {
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    heroTitle: {
+      ...typography.headlineLgMobile,
+      color: colors.onSurface,
+      letterSpacing: -0.6,
+    },
+    heroPrompt: {
+      ...typography.bodyMd,
+      color: colors.onSurfaceVariant,
+    },
+    promptsStack: {
+      width: '100%',
+      maxWidth: 340,
+      gap: spacing.sm,
+    },
+    promptPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: withAlpha(colors.surfaceContainerLow, 0.9),
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      borderRadius: borderRadius.xl,
+      paddingVertical: 13,
+      paddingHorizontal: spacing.md,
+      minHeight: 46,
+    },
+    promptText: {
+      ...typography.bodyMd,
+      color: colors.onSurface,
+      fontWeight: '500',
+    },
+    arrowIcon: {
+      transform: [{ rotate: '45deg' }],
+    },
+  });

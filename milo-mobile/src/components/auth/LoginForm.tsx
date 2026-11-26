@@ -1,13 +1,21 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
   Pressable,
   StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import theme from '@/constants/theme';
+import {
+  borderRadius,
+  spacing,
+  typography,
+  withAlpha,
+  type ThemeColors,
+} from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import PressableScale from '@/components/shared/PressableScale';
 
 export interface AuthFormProps {
   email: string;
@@ -19,7 +27,9 @@ export interface AuthFormProps {
   showPassword: boolean;
   setShowPassword: (value: boolean) => void;
   focusedField: 'email' | 'username' | 'password' | 'confirmPassword' | null;
-  setFocusedField: (value: 'email' | 'username' | 'password' | 'confirmPassword' | null) => void;
+  setFocusedField: (
+    value: 'email' | 'username' | 'password' | 'confirmPassword' | null,
+  ) => void;
   error: string | null;
   isSubmitting: boolean;
   onSubmit: () => void;
@@ -38,6 +48,9 @@ export default function LoginForm({
   isSubmitting,
   onSubmit,
 }: AuthFormProps) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+
   return (
     <View style={styles.form}>
       <View style={styles.fieldGroup}>
@@ -50,13 +63,13 @@ export default function LoginForm({
         >
           <MaterialIcons
             name="alternate-email"
-            size={20}
-            color={focusedField === 'email' ? theme.colors.primary : theme.colors.outline}
+            size={19}
+            color={focusedField === 'email' ? colors.primary : colors.outline}
           />
           <TextInput
             style={styles.input}
             placeholder="you@example.com"
-            placeholderTextColor={theme.colors.outline}
+            placeholderTextColor={withAlpha(colors.outline, 0.55)}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -64,17 +77,13 @@ export default function LoginForm({
             onChangeText={setEmail}
             onFocus={() => setFocusedField('email')}
             onBlur={() => setFocusedField(null)}
+            selectionColor={colors.primary}
           />
         </View>
       </View>
 
       <View style={styles.fieldGroup}>
-        <View style={styles.labelRow}>
-          <Text style={styles.label}>Password</Text>
-          <Pressable onPress={() => {}}>
-            <Text style={styles.forgotText}>Forgot password?</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.label}>Password</Text>
         <View
           style={[
             styles.inputBox,
@@ -83,25 +92,30 @@ export default function LoginForm({
         >
           <MaterialIcons
             name="lock-outline"
-            size={20}
-            color={focusedField === 'password' ? theme.colors.primary : theme.colors.outline}
+            size={19}
+            color={focusedField === 'password' ? colors.primary : colors.outline}
           />
           <TextInput
             style={styles.input}
-            placeholder="••••••••••••"
-            placeholderTextColor={theme.colors.outline}
+            placeholder="••••••••"
+            placeholderTextColor={withAlpha(colors.outline, 0.55)}
             secureTextEntry={!showPassword}
             autoCapitalize="none"
             value={password}
             onChangeText={setPassword}
             onFocus={() => setFocusedField('password')}
             onBlur={() => setFocusedField(null)}
+            selectionColor={colors.primary}
           />
-          <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={8}>
+          <Pressable
+            onPress={() => setShowPassword(!showPassword)}
+            hitSlop={10}
+            style={styles.eyeBtn}
+          >
             <MaterialIcons
               name={showPassword ? 'visibility-off' : 'visibility'}
               size={20}
-              color={theme.colors.outline}
+              color={colors.outline}
             />
           </Pressable>
         </View>
@@ -109,106 +123,104 @@ export default function LoginForm({
 
       {error && (
         <View style={styles.errorBox} accessibilityRole="alert">
-          <MaterialIcons name="error-outline" size={18} color={theme.colors.errorText} />
+          <MaterialIcons name="error-outline" size={18} color={colors.errorText} />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
 
-      <Pressable
-        style={({ pressed }) => [
-          styles.submitBtn,
-          pressed && styles.submitBtnPressed,
-          isSubmitting && styles.submitBtnDisabled,
-        ]}
+      <PressableScale
+        style={[styles.submitBtn, isSubmitting && styles.submitBtnDisabled]}
         onPress={onSubmit}
         disabled={isSubmitting}
+        haptic="medium"
+        scale={0.97}
       >
-        <Text style={styles.submitText}>{isSubmitting ? 'Signing in...' : 'Sign In'}</Text>
-        <MaterialIcons
-          name="arrow-forward"
-          size={20}
-          color={theme.colors.onPrimary}
-        />
-      </Pressable>
+        <Text style={styles.submitText}>
+          {isSubmitting ? 'Signing in…' : 'Sign In'}
+        </Text>
+        <MaterialIcons name="arrow-forward" size={18} color={colors.onPrimary} />
+      </PressableScale>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  form: {
-    gap: theme.spacing.md,
-  },
-  fieldGroup: {
-    gap: 6,
-  },
-  labelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  label: {
-    ...theme.typography.labelMd,
-    color: theme.colors.onSurfaceVariant,
-  },
-  forgotText: {
-    ...theme.typography.labelSm,
-    color: theme.colors.primary,
-  },
-  inputBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    height: 52,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: theme.colors.surfaceContainerLowest,
-  },
-  inputBoxFocused: {
-    backgroundColor: theme.colors.surfaceContainer,
-  },
-  input: {
-    flex: 1,
-    ...theme.typography.bodyMd,
-    color: theme.colors.onSurface,
-    paddingVertical: 0,
-    margin: 0,
-    lineHeight: undefined,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: theme.colors.errorMuted,
-  },
-  errorText: {
-    flex: 1,
-    ...theme.typography.bodySm,
-    color: theme.colors.errorText,
-  },
-  submitBtn: {
-    marginTop: theme.spacing.xs,
-    paddingVertical: 16,
-    borderRadius: theme.borderRadius.xl,
-    backgroundColor: theme.colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  submitBtnPressed: {
-    backgroundColor: theme.colors.tertiary,
-    transform: [{ scale: 0.98 }],
-  },
-  submitBtnDisabled: {
-    opacity: 0.65,
-  },
-  submitText: {
-    ...theme.typography.labelLg,
-    color: theme.colors.onPrimary,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    form: {
+      gap: spacing.md,
+    },
+    fieldGroup: {
+      gap: 6,
+    },
+    label: {
+      ...typography.labelSm,
+      color: colors.onSurfaceVariant,
+      textTransform: 'uppercase',
+      letterSpacing: 0.6,
+    },
+    inputBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 14,
+      height: 52,
+      borderRadius: borderRadius.xl,
+      backgroundColor: colors.surfaceContainerLow,
+      borderWidth: 1.5,
+      borderColor: colors.borderSubtle,
+    },
+    inputBoxFocused: {
+      backgroundColor: colors.surfaceContainer,
+      borderColor: colors.primary,
+    },
+    input: {
+      flex: 1,
+      ...typography.bodyMd,
+      color: colors.onSurface,
+      paddingVertical: 0,
+      margin: 0,
+      lineHeight: undefined,
+      textAlignVertical: 'center',
+      includeFontPadding: false,
+    },
+    eyeBtn: {
+      width: 36,
+      height: 36,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    errorBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      borderRadius: borderRadius.xl,
+      backgroundColor: colors.errorMuted,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+    },
+    errorText: {
+      flex: 1,
+      ...typography.bodySm,
+      color: colors.errorText,
+    },
+    submitBtn: {
+      marginTop: spacing.xs,
+      minHeight: 52,
+      borderRadius: borderRadius.xl,
+      backgroundColor: colors.primary,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+    },
+    submitBtnDisabled: {
+      opacity: 0.6,
+    },
+    submitText: {
+      ...typography.titleMd,
+      color: colors.onPrimary,
+      fontWeight: '700',
+    },
+  });

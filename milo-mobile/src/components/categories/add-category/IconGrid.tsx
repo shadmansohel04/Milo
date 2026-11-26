@@ -7,12 +7,17 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import theme from '@/constants/theme';
+import {
+  borderRadius,
+  spacing,
+  typography,
+  withAlpha,
+  type ThemeColors,
+} from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import PressableScale from '@/components/shared/PressableScale';
-import SectionHeader, { sectionHeaderStyles } from './SectionHeader';
+import SectionHeader, { useSectionHeaderStyles } from './SectionHeader';
 import { searchIcons, type IconName } from './data';
-
-const { colors, spacing, borderRadius } = theme;
 
 const COLUMNS = 6;
 const GAP = 8;
@@ -23,6 +28,10 @@ interface Props {
 }
 
 export default function IconGrid({ selected, onSelect }: Props) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
+  const sectionHeaderStyles = useSectionHeaderStyles();
+
   const [width, setWidth] = useState(0);
   const [query, setQuery] = useState('');
 
@@ -36,7 +45,7 @@ export default function IconGrid({ selected, onSelect }: Props) {
   return (
     <View style={styles.container}>
       <SectionHeader
-        label="Select Icon"
+        label="Icon"
         right={
           <Text style={sectionHeaderStyles.rightOutline}>
             {isSearching ? `${icons.length} found` : 'Popular'}
@@ -48,14 +57,14 @@ export default function IconGrid({ selected, onSelect }: Props) {
         <View style={styles.searchBar}>
           <MaterialIcons
             name="search"
-            size={20}
+            size={19}
             color={colors.onSurfaceVariant}
           />
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search icons (e.g. coffee, car, gift)"
-            placeholderTextColor={colors.onSurfaceVariant}
+            placeholder="Search icons (coffee, car, gift)"
+            placeholderTextColor={withAlpha(colors.outline, 0.55)}
             style={styles.searchInput}
             autoCapitalize="none"
             autoCorrect={false}
@@ -67,6 +76,8 @@ export default function IconGrid({ selected, onSelect }: Props) {
             <PressableScale
               accessibilityLabel="Clear search"
               accessibilityRole="button"
+              hitSlop={8}
+              haptic="light"
               scale={0.9}
               onPress={() => setQuery('')}
               style={styles.clearButton}
@@ -90,6 +101,7 @@ export default function IconGrid({ selected, onSelect }: Props) {
                   accessibilityLabel={`${icon} category icon`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
+                  haptic="selection"
                   scale={0.9}
                   onPress={() => onSelect(icon)}
                   style={[
@@ -100,7 +112,7 @@ export default function IconGrid({ selected, onSelect }: Props) {
                 >
                   <MaterialIcons
                     name={icon}
-                    size={24}
+                    size={22}
                     color={active ? colors.onPrimary : colors.onSurfaceVariant}
                   />
                 </PressableScale>
@@ -118,56 +130,56 @@ export default function IconGrid({ selected, onSelect }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { gap: spacing.xs },
-  vault: {
-    backgroundColor: colors.surfaceContainerLow,
-    padding: spacing.sm,
-    borderRadius: borderRadius.xl,
-    gap: spacing.sm,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.surfaceContainerHigh,
-    borderRadius: borderRadius.xl,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.onSurfaceVariant,
-    paddingVertical: 0,
-    margin: 0,
-    textAlignVertical: 'center',
-    includeFontPadding: false,
-  },
-  clearButton: {
-    width: 28,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  cell: {
-    borderRadius: borderRadius.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cellIdle: { backgroundColor: colors.surfaceContainerHigh },
-  cellActive: {
-    backgroundColor: colors.primary,
-    shadowColor: colors.shadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: colors.onSurfaceVariant,
-    paddingVertical: spacing.md,
-  },
-});
+const createStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    container: { gap: spacing.sm },
+    vault: {
+      backgroundColor: colors.surfaceContainerLow,
+      padding: spacing.smMd,
+      borderRadius: borderRadius.xl,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      gap: spacing.smMd,
+    },
+    searchBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      backgroundColor: colors.surfaceContainerHigh,
+      borderRadius: borderRadius.lg,
+      paddingHorizontal: spacing.smMd,
+      height: 44,
+    },
+    searchInput: {
+      flex: 1,
+      ...typography.bodyMd,
+      color: colors.onSurface,
+      paddingVertical: 0,
+      margin: 0,
+      lineHeight: undefined,
+      textAlignVertical: 'center',
+      includeFontPadding: false,
+    },
+    clearButton: {
+      width: 32,
+      height: 32,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+    cell: {
+      borderRadius: borderRadius.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cellIdle: { backgroundColor: colors.surfaceContainerHigh },
+    cellActive: {
+      backgroundColor: colors.primary,
+    },
+    emptyText: {
+      ...typography.bodyMd,
+      textAlign: 'center',
+      color: colors.onSurfaceVariant,
+      paddingVertical: spacing.md,
+    },
+  });

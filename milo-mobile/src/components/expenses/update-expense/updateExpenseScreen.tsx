@@ -123,14 +123,14 @@ export default function UpdateExpenseScreen({
       } else {
         const formattedAmount = `$${Math.abs(result.payload.amount).toFixed(2)}`;
         Alert.alert(
-          'Transaction Saved',
-          `Successfully saved transaction of ${formattedAmount} for "${result.payload.note}".`,
+          'Saved',
+          `Updated transaction of ${formattedAmount} for "${result.payload.note}".`,
           [{ text: 'OK', onPress: onCancel }],
         );
       }
     } catch (error) {
       Alert.alert(
-        'Unable to Save Transaction',
+        'Unable to Save',
         error instanceof Error ? error.message : 'An unexpected error occurred.',
       );
     } finally {
@@ -140,11 +140,11 @@ export default function UpdateExpenseScreen({
 
   return (
     <AddFormLayout
-      title={isPlaid ? 'Edit Bank Transaction' : values.type === 'income' ? 'Edit Cash Income' : 'Edit Cash Expense'}
+      title={isPlaid ? 'Edit Transaction' : values.type === 'income' ? 'Edit Income' : 'Edit Expense'}
       onCancel={onCancel}
       onDelete={onDelete}
       isDeleting={isDeleting}
-      contentTopSpacing={spacing.sm}
+      contentTopSpacing={spacing.xs}
     >
       {!isPlaid && (
         <>
@@ -191,8 +191,8 @@ export default function UpdateExpenseScreen({
       />
 
       <PrimaryActionButton
-        label={isPlaid ? 'Save Changes' : values.type === 'income' ? 'Save Cash Income' : 'Save Cash Expense'}
-        accessibilityLabel={isPlaid ? 'Save Changes' : values.type === 'income' ? 'Save Cash Income' : 'Save Cash Expense'}
+        label="Save Changes"
+        accessibilityLabel="Save Changes"
         icon="check"
         iconPosition="before"
         onPress={handleSave}

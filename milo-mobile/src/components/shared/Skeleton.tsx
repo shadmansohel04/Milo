@@ -17,7 +17,8 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import theme from '@/constants/theme';
+import { borderRadius as defaultBorderRadius } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 interface SkeletonGroupContextValue {
   progress: SharedValue<number>;
@@ -33,7 +34,7 @@ export interface SkeletonGroupProps {
 /**
  * Wraps multiple Skeleton elements so their shimmer sweeps in unified synchrony.
  */
-export function SkeletonGroup({ children, duration = 1400 }: SkeletonGroupProps) {
+export function SkeletonGroup({ children, duration = 1350 }: SkeletonGroupProps) {
   const progress = useSharedValue(0);
 
   useEffect(() => {
@@ -63,27 +64,28 @@ export interface SkeletonProps extends ViewProps {
   children?: React.ReactNode;
 }
 
-const DEFAULT_HIGHLIGHT_COLOR = '#ffffff';
-const DEFAULT_HIGHLIGHT_OPACITY = 0.08;
-
 /**
  * Reusable animated Shimmer Skeleton loader component powered by
  * react-native-svg LinearGradient and react-native-reanimated.
- * Uses a soft, low-opacity specular sheen that blends with dark/light themes.
  */
 export default function Skeleton({
   width,
   height,
-  borderRadius = theme.borderRadius.md,
-  baseColor = theme.colors.surfaceContainerHighest,
-  highlightColor = DEFAULT_HIGHLIGHT_COLOR,
-  highlightOpacity = DEFAULT_HIGHLIGHT_OPACITY,
-  duration = 1400,
+  borderRadius = defaultBorderRadius.md,
+  baseColor,
+  highlightColor,
+  highlightOpacity,
+  duration = 1350,
   style,
   children,
   onLayout,
   ...rest
 }: SkeletonProps) {
+  const { colors, isDark } = useTheme();
+  const resolvedBase = baseColor ?? colors.surfaceContainerHigh;
+  const resolvedHighlight = highlightColor ?? (isDark ? '#ffffff' : colors.surfaceBright);
+  const resolvedHighlightOpacity = highlightOpacity ?? (isDark ? 0.08 : 0.45);
+
   const groupContext = useContext(SkeletonGroupContext);
   const fallbackProgress = useSharedValue(0);
   const rawId = useId();
@@ -92,7 +94,6 @@ export default function Skeleton({
   const initialWidth = typeof width === 'number' ? width : 200;
   const measuredWidth = useSharedValue(initialWidth);
 
-  // If outside a SkeletonGroup, drive a standalone progress animation
   useEffect(() => {
     if (!groupContext) {
       fallbackProgress.value = withRepeat(
@@ -131,7 +132,7 @@ export default function Skeleton({
           width,
           height,
           borderRadius,
-          backgroundColor: baseColor,
+          backgroundColor: resolvedBase,
         },
         style,
       ]}
@@ -144,9 +145,13 @@ export default function Skeleton({
         <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
           <Defs>
             <SvgLinearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="25%">
-              <Stop offset="0%" stopColor={highlightColor} stopOpacity={0} />
-              <Stop offset="50%" stopColor={highlightColor} stopOpacity={highlightOpacity} />
-              <Stop offset="100%" stopColor={highlightColor} stopOpacity={0} />
+              <Stop offset="0%" stopColor={resolvedHighlight} stopOpacity={0} />
+              <Stop
+                offset="50%"
+                stopColor={resolvedHighlight}
+                stopOpacity={resolvedHighlightOpacity}
+              />
+              <Stop offset="100%" stopColor={resolvedHighlight} stopOpacity={0} />
             </SvgLinearGradient>
           </Defs>
           <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
