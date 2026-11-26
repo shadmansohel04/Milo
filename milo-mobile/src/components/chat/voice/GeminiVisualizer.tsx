@@ -20,7 +20,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { MaterialIcons } from '@expo/vector-icons';
 import { lightHaptic } from '@/utils/haptics';
-import MiloGlyph from '@/components/shared/MiloGlyph';
 import type { VoiceState } from '@/services/voice-api';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -238,10 +237,6 @@ export default function GeminiVisualizer({
     ],
   }));
 
-  const animatedFaceStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: coreScale.value * tapScale.value }],
-  }));
-
   const animatedGlowStyle = useAnimatedStyle(() => ({
     transform: [{ scale: glowScale.value }],
     opacity: glowOpacity.value,
@@ -266,8 +261,6 @@ export default function GeminiVisualizer({
 
   const grad2Color0 = isThinking ? '#fde68a' : isSpeaking ? '#38bdf8' : '#6ee7b7';
   const grad2Color50 = isThinking ? '#2dd4bf' : isSpeaking ? '#0ea5e9' : '#10b981';
-
-  const glyphMood = isThinking ? 'thinking' : isSpeaking ? 'speaking' : 'idle';
 
   return (
     <View style={styles.container}>
@@ -365,16 +358,6 @@ export default function GeminiVisualizer({
               />
             </Svg>
           </Animated.View>
-
-          <Animated.View pointerEvents="none" style={[styles.faceOverlay, animatedFaceStyle]}>
-            <MiloGlyph
-              size={Math.round(VISUALIZER_SIZE * 0.36)}
-              variant="face"
-              color="#042f24"
-              shellColor="#6ffbbe"
-              mood={glyphMood}
-            />
-          </Animated.View>
         </View>
       </Pressable>
 
@@ -433,12 +416,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.45,
     shadowRadius: 24,
     elevation: 12,
-  },
-  faceOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    opacity: 0.82,
   },
   mutedBadge: {
     position: 'absolute',

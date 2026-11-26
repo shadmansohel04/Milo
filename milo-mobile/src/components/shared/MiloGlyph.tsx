@@ -3,118 +3,117 @@ import Svg, {
   Circle,
   Defs,
   Ellipse,
+  G,
   LinearGradient,
-  Path,
+  RadialGradient,
   Stop,
 } from 'react-native-svg';
 
 export interface MiloGlyphProps {
   size?: number;
-  /** Primary glow / accent color for Milo's eyes & antenna beacon */
-  color?: string;
-  /** Shell/body fill when variant="badge" or "face" */
-  shellColor?: string;
-  /** 'face' renders only expressive alien eyes + beacon; 'badge' renders silhouette + eyes */
-  variant?: 'face' | 'badge';
   mood?: 'idle' | 'thinking' | 'speaking';
+  /** Optional outer halo visibility */
+  showGlow?: boolean;
 }
 
+const CENTER = 32;
+
 /**
- * Custom geometric alien companion mark for Milo.
- * Replaces generic AI sparkle icons with Milo's own expressive silhouette.
+ * Miniature static version of Milo's bioluminescent plasma orb from talk mode.
+ * No facial features, no forehead mark, and no spinning.
  */
 export default function MiloGlyph({
-  size = 24,
-  color = '#ffffff',
-  shellColor = '#064e3b',
-  variant = 'face',
+  size = 28,
   mood = 'idle',
+  showGlow = true,
 }: MiloGlyphProps) {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9]/g, '');
 
-  const eyeHeight = mood === 'thinking' ? 4.2 : mood === 'speaking' ? 6.4 : 5.6;
-  const eyeScaleY = mood === 'thinking' ? 0.72 : 1;
+  const isThinking = mood === 'thinking';
+  const isSpeaking = mood === 'speaking';
+
+  const grad1Color0 = isThinking ? '#5eead4' : isSpeaking ? '#6ffbbe' : '#34d399';
+  const grad1Color50 = isThinking ? '#14b8a6' : isSpeaking ? '#10b981' : '#059669';
+  const grad1Color100 = isThinking ? '#0f766e' : isSpeaking ? '#047857' : '#064e3b';
+
+  const grad2Color0 = isThinking ? '#fde68a' : isSpeaking ? '#38bdf8' : '#6ee7b7';
+  const grad2Color50 = isThinking ? '#2dd4bf' : isSpeaking ? '#0ea5e9' : '#10b981';
+
+  const coreR = showGlow ? 23 : 27;
+  const lobeScale = showGlow ? 0.85 : 1;
 
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32">
+    <Svg width={size} height={size} viewBox="0 0 64 64">
       <Defs>
-        <LinearGradient id={`miloShell-${uid}`} x1="15%" y1="5%" x2="85%" y2="95%">
-          <Stop offset="0%" stopColor="#6ffbbe" />
-          <Stop offset="55%" stopColor="#10b981" />
-          <Stop offset="100%" stopColor={shellColor} />
+        <RadialGradient id={`halo-${uid}`} cx="50%" cy="50%" r="50%">
+          <Stop offset="35%" stopColor={isThinking ? '#5eead4' : '#4edea3'} stopOpacity="0.45" />
+          <Stop offset="75%" stopColor={isThinking ? '#0d9488' : '#10b981'} stopOpacity="0.16" />
+          <Stop offset="100%" stopColor="#10b981" stopOpacity="0" />
+        </RadialGradient>
+
+        <RadialGradient id={`grad1-${uid}`} cx="38%" cy="36%" r="64%">
+          <Stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
+          <Stop offset="26%" stopColor={grad1Color0} stopOpacity="0.96" />
+          <Stop offset="66%" stopColor={grad1Color50} stopOpacity="0.92" />
+          <Stop offset="100%" stopColor={grad1Color100} stopOpacity="0.86" />
+        </RadialGradient>
+
+        <RadialGradient id={`grad2-${uid}`} cx="65%" cy="60%" r="65%">
+          <Stop offset="0%" stopColor="#ecfdf5" stopOpacity="0.72" />
+          <Stop offset="32%" stopColor={grad2Color0} stopOpacity="0.72" />
+          <Stop offset="72%" stopColor={grad2Color50} stopOpacity="0.56" />
+          <Stop offset="100%" stopColor="transparent" stopOpacity="0" />
+        </RadialGradient>
+
+        <LinearGradient id={`specular-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <Stop offset="0%" stopColor="#ffffff" stopOpacity="0.52" />
+          <Stop offset="55%" stopColor="#ffffff" stopOpacity="0.06" />
+          <Stop offset="100%" stopColor="transparent" stopOpacity="0" />
         </LinearGradient>
       </Defs>
 
-      {variant === 'badge' && (
-        <>
-          {/* Tiny antenna stem & bioluminescent beacon */}
-          <Path
-            d="M16 5.2 L16 2.6"
-            stroke={color}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-            opacity={0.9}
-          />
-          <Circle cx={16} cy={2.2} r={1.6} fill={color} />
-          {/* Rounded alien head silhouette */}
-          <Path
-            d="M16 5.5 C23.2 5.5 27.5 10.2 27.2 16.8 C27 22.4 22.1 27.2 16 27.2 C9.9 27.2 5 22.4 4.8 16.8 C4.5 10.2 8.8 5.5 16 5.5 Z"
-            fill={`url(#miloShell-${uid})`}
-          />
-        </>
+      {showGlow && (
+        <Circle cx={CENTER} cy={CENTER} r={31} fill={`url(#halo-${uid})`} />
       )}
 
-      {variant === 'face' && (
-        <>
-          <Path
-            d="M16 7.4 L16 4.4"
-            stroke={color}
-            strokeWidth={1.7}
-            strokeLinecap="round"
-            opacity={0.85}
-          />
-          <Circle cx={16} cy={3.8} r={1.7} fill={color} opacity={0.95} />
-        </>
-      )}
+      <Circle cx={CENTER} cy={CENTER} r={coreR} fill={`url(#grad1-${uid})`} />
 
-      {/* Expressive tilted alien eyes */}
-      <Ellipse
-        cx={11.4}
-        cy={16.5}
-        rx={2.5}
-        ry={(eyeHeight / 2) * eyeScaleY}
-        transform="rotate(-16 11.4 16.5)"
-        fill={color}
-      />
-      <Ellipse
-        cx={20.6}
-        cy={16.5}
-        rx={2.5}
-        ry={(eyeHeight / 2) * eyeScaleY}
-        transform="rotate(16 20.6 16.5)"
-        fill={color}
-      />
-
-      {/* Subtle eye glints when idle/speaking */}
-      {mood !== 'thinking' && (
-        <>
-          <Circle cx={10.7} cy={15.2} r={0.75} fill={shellColor} opacity={0.45} />
-          <Circle cx={19.9} cy={15.2} r={0.75} fill={shellColor} opacity={0.45} />
-        </>
-      )}
-
-      {/* Subtle mouth / pulse cue when speaking */}
-      {mood === 'speaking' && (
-        <Path
-          d="M13.5 21.8 Q16 23.6 18.5 21.8"
-          stroke={color}
-          strokeWidth={1.5}
-          strokeLinecap="round"
-          fill="none"
-          opacity={0.9}
+      <G transform={`translate(${CENTER}, ${CENTER})`}>
+        <Ellipse
+          cx={3.8 * lobeScale}
+          cy={-2.6 * lobeScale}
+          rx={21 * lobeScale}
+          ry={17.5 * lobeScale}
+          fill={`url(#grad2-${uid})`}
         />
-      )}
+        <Ellipse
+          cx={-3.2 * lobeScale}
+          cy={3.8 * lobeScale}
+          rx={18.5 * lobeScale}
+          ry={21.5 * lobeScale}
+          fill={`url(#grad2-${uid})`}
+        />
+      </G>
+
+      <Circle
+        cx={CENTER}
+        cy={CENTER}
+        r={coreR - 2}
+        stroke={`url(#specular-${uid})`}
+        strokeWidth={1.3}
+        fill="none"
+      />
+
+      <Ellipse
+        cx={CENTER - coreR * 0.28}
+        cy={CENTER - coreR * 0.34}
+        rx={coreR * 0.32}
+        ry={coreR * 0.19}
+        transform={`rotate(-25 ${CENTER - coreR * 0.28} ${CENTER - coreR * 0.34})`}
+        fill="#ffffff"
+        opacity="0.4"
+      />
     </Svg>
   );
 }

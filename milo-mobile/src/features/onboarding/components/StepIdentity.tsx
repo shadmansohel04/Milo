@@ -23,6 +23,7 @@ import {
 } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import PressableScale from '@/components/shared/PressableScale';
+import MiloGlyph from '@/components/shared/MiloGlyph';
 import { errorHaptic, lightHaptic, selectionHaptic } from '../utils/haptics';
 import { useKeyboardVisible } from '../hooks/useKeyboardVisible';
 
@@ -94,10 +95,15 @@ export default function StepIdentity({
     <View style={[styles.container, isTyping && styles.containerTyping]}>
       <Animated.View style={[styles.content, isTyping && styles.contentTyping, shakeStyle]}>
         <Animated.View entering={FadeInDown.duration(350).springify()}>
-          <Text style={styles.title}>Hey, I’m Milo.</Text>
-          <Text style={[styles.subtitle, isTyping && styles.subtitleTyping]}>
-            Let’s set up your ledger.
-          </Text>
+          <View style={styles.titleRow}>
+            <MiloGlyph size={44} mood="speaking" />
+            <View style={styles.titleTextWrap}>
+              <Text style={styles.title}>Hey, I’m Milo.</Text>
+              <Text style={[styles.subtitle, isTyping && styles.subtitleTyping]}>
+                Let’s set up your ledger.
+              </Text>
+            </View>
+          </View>
         </Animated.View>
 
         <View style={styles.form}>
@@ -234,21 +240,29 @@ const createStyles = (colors: ThemeColors) =>
     contentTyping: {
       paddingTop: spacing.xs,
     },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.smMd,
+      marginTop: spacing.xs,
+      marginBottom: spacing.lg,
+    },
+    titleTextWrap: {
+      flex: 1,
+    },
     title: {
       ...typography.headlineLgMobile,
-      fontSize: 30,
-      lineHeight: 36,
+      fontSize: 28,
+      lineHeight: 34,
       color: colors.onSurface,
-      marginBottom: 6,
-      marginTop: spacing.sm,
+      marginBottom: 2,
     },
     subtitle: {
       ...typography.bodyLg,
       color: colors.onSurfaceVariant,
-      marginBottom: spacing.lg,
     },
     subtitleTyping: {
-      marginBottom: spacing.smMd,
+      marginBottom: 0,
     },
     form: {
       gap: spacing.md,

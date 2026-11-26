@@ -91,13 +91,7 @@ export default function StepCelebration({
 
           <View style={styles.cardTop}>
             <View style={styles.miloIdentity}>
-              <MiloGlyph
-                size={28}
-                variant="badge"
-                color={colors.onPrimaryContainer}
-                shellColor={colors.primaryContainer}
-                mood="speaking"
-              />
+              <MiloGlyph size={30} mood="speaking" />
               <Text style={styles.cardLabel}>MILO LEDGER</Text>
             </View>
             <Text style={styles.cardBankName} numberOfLines={1}>

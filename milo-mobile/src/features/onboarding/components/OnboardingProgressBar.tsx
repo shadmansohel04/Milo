@@ -72,12 +72,7 @@ export default function OnboardingProgressBar({
         </View>
 
         <View style={styles.titleSlot}>
-          <MiloGlyph
-            size={22}
-            variant="badge"
-            color={colors.onPrimaryContainer}
-            shellColor={colors.primaryContainer}
-          />
+          <MiloGlyph size={24} />
           <Text style={styles.brandTitle}>
             milo<Text style={styles.brandAccent}>.</Text>
           </Text>

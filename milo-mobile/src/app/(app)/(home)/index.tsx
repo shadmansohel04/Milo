@@ -318,12 +318,7 @@ export default function AppHomeScreen() {
         {/* Top Utility Header */}
         <View style={styles.topHeader}>
           <View style={styles.brandRow}>
-            <MiloGlyph
-              size={26}
-              variant="badge"
-              color={colors.onPrimaryContainer}
-              shellColor={colors.primaryContainer}
-            />
+            <MiloGlyph size={28} />
             <Text style={styles.brandText}>
               milo<Text style={styles.brandDot}>.</Text>
             </Text>

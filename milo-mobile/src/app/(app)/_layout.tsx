@@ -58,14 +58,14 @@ export default function AppLayout() {
           tabBarIcon: ({ focused }) => (
             <View
               style={{
-                backgroundColor: colors.primaryContainer,
+                backgroundColor: colors.surfaceContainerHighest,
                 width: 52,
                 height: 52,
                 borderRadius: 26,
                 justifyContent: 'center',
                 alignItems: 'center',
                 borderWidth: focused ? 2 : 1,
-                borderColor: focused ? colors.primaryFixed : withAlpha(colors.primaryFixed, 0.35),
+                borderColor: focused ? colors.primary : withAlpha(colors.primary, 0.35),
                 shadowColor: colors.shadow,
                 shadowOffset: { width: 0, height: 3 },
                 shadowOpacity: 0.22,
@@ -74,10 +74,7 @@ export default function AppLayout() {
               }}
             >
               <MiloGlyph
-                size={30}
-                variant="face"
-                color={colors.onPrimaryContainer}
-                shellColor={colors.primaryContainer}
+                size={42}
                 mood={focused ? 'speaking' : 'idle'}
               />
             </View>

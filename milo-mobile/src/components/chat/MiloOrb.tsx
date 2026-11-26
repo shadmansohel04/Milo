@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -13,6 +13,7 @@ import Svg, {
   Circle,
   Defs,
   Ellipse,
+  G,
   LinearGradient as SvgLinearGradient,
   RadialGradient,
   Stop,
@@ -20,7 +21,6 @@ import Svg, {
 import { type ThemeColors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { lightHaptic } from '@/utils/haptics';
-import MiloGlyph from '@/components/shared/MiloGlyph';
 
 interface MiloOrbProps {
   size?: number;
@@ -33,7 +33,6 @@ export default function MiloOrb({
   size = 80,
   state = 'idle',
   onPress,
-  showIcon = true,
 }: MiloOrbProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -112,11 +111,20 @@ export default function MiloOrb({
   const center = canvasSize / 2;
   const coreRadius = Math.round(size / 2);
   const glowRadius = Math.round(center * 0.92);
-  const glyphSize = Math.max(16, Math.round(size * 0.56));
 
-  const specCenterX = center - coreRadius * 0.22;
-  const specCenterY = center - coreRadius * 0.28;
-  const specRadiusX = Math.round(coreRadius * 0.42);
+  const isThinking = state === 'thinking';
+  const isSpeaking = state === 'speaking';
+
+  const grad1Color0 = isThinking ? '#5eead4' : isSpeaking ? '#6ffbbe' : '#34d399';
+  const grad1Color50 = isThinking ? '#14b8a6' : isSpeaking ? '#10b981' : '#059669';
+  const grad1Color100 = isThinking ? '#0f766e' : isSpeaking ? '#047857' : '#064e3b';
+
+  const grad2Color0 = isThinking ? '#fde68a' : isSpeaking ? '#38bdf8' : '#6ee7b7';
+  const grad2Color50 = isThinking ? '#2dd4bf' : isSpeaking ? '#0ea5e9' : '#10b981';
+
+  const specCenterX = center - coreRadius * 0.24;
+  const specCenterY = center - coreRadius * 0.3;
+  const specRadiusX = Math.round(coreRadius * 0.36);
   const specRadiusY = Math.round(coreRadius * 0.2);
 
   return (
@@ -125,7 +133,7 @@ export default function MiloOrb({
       disabled={!onPress}
       style={[styles.container, { width: canvasSize, height: canvasSize }]}
       accessibilityRole="image"
-      accessibilityLabel="Milo alien orb"
+      accessibilityLabel="Milo orb"
     >
       <Animated.View
         style={[
@@ -138,7 +146,7 @@ export default function MiloOrb({
         <Svg width={canvasSize} height={canvasSize}>
           <Defs>
             <RadialGradient id={`${uid}_outerGlow`} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#4edea3" stopOpacity={0.42} />
+              <Stop offset="0%" stopColor={isThinking ? '#5eead4' : '#4edea3'} stopOpacity={0.45} />
               <Stop offset="55%" stopColor="#10b981" stopOpacity={0.16} />
               <Stop offset="100%" stopColor="#10b981" stopOpacity={0} />
             </RadialGradient>
@@ -156,17 +164,25 @@ export default function MiloOrb({
       >
         <Svg width={canvasSize} height={canvasSize}>
           <Defs>
-            <SvgLinearGradient id={`${uid}_coreGrad`} x1="15%" y1="10%" x2="85%" y2="95%">
-              <Stop offset="0%" stopColor="#6ffbbe" />
-              <Stop offset="50%" stopColor="#10b981" />
-              <Stop offset="100%" stopColor="#064e3b" />
-            </SvgLinearGradient>
-
-            <RadialGradient id={`${uid}_specularGrad`} cx="40%" cy="40%" r="60%">
-              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.42} />
-              <Stop offset="65%" stopColor="#ffffff" stopOpacity={0.12} />
-              <Stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+            <RadialGradient id={`${uid}_coreGrad`} cx="38%" cy="36%" r="64%">
+              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.82} />
+              <Stop offset="26%" stopColor={grad1Color0} stopOpacity={0.96} />
+              <Stop offset="66%" stopColor={grad1Color50} stopOpacity={0.92} />
+              <Stop offset="100%" stopColor={grad1Color100} stopOpacity={0.85} />
             </RadialGradient>
+
+            <RadialGradient id={`${uid}_lobeGrad`} cx="65%" cy="60%" r="65%">
+              <Stop offset="0%" stopColor="#ecfdf5" stopOpacity={0.72} />
+              <Stop offset="32%" stopColor={grad2Color0} stopOpacity={0.72} />
+              <Stop offset="72%" stopColor={grad2Color50} stopOpacity={0.56} />
+              <Stop offset="100%" stopColor="transparent" stopOpacity={0} />
+            </RadialGradient>
+
+            <SvgLinearGradient id={`${uid}_specRing`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor="#ffffff" stopOpacity={0.5} />
+              <Stop offset="55%" stopColor="#ffffff" stopOpacity={0.05} />
+              <Stop offset="100%" stopColor="transparent" stopOpacity={0} />
+            </SvgLinearGradient>
           </Defs>
 
           <Circle
@@ -176,27 +192,42 @@ export default function MiloOrb({
             fill={`url(#${uid}_coreGrad)`}
           />
 
+          <G transform={`translate(${center}, ${center})`}>
+            <Ellipse
+              cx={coreRadius * 0.16}
+              cy={-coreRadius * 0.12}
+              rx={coreRadius * 0.88}
+              ry={coreRadius * 0.74}
+              fill={`url(#${uid}_lobeGrad)`}
+            />
+            <Ellipse
+              cx={-coreRadius * 0.14}
+              cy={coreRadius * 0.16}
+              rx={coreRadius * 0.8}
+              ry={coreRadius * 0.9}
+              fill={`url(#${uid}_lobeGrad)`}
+            />
+          </G>
+
+          <Circle
+            cx={center}
+            cy={center}
+            r={coreRadius * 0.91}
+            stroke={`url(#${uid}_specRing)`}
+            strokeWidth={1.6}
+            fill="none"
+          />
+
           <Ellipse
             cx={specCenterX}
             cy={specCenterY}
             rx={specRadiusX}
             ry={specRadiusY}
-            transform={`rotate(-28, ${specCenterX}, ${specCenterY})`}
-            fill={`url(#${uid}_specularGrad)`}
+            transform={`rotate(-26, ${specCenterX}, ${specCenterY})`}
+            fill="#ffffff"
+            opacity={0.38}
           />
         </Svg>
-
-        {showIcon && (
-          <View style={styles.iconOverlay}>
-            <MiloGlyph
-              size={glyphSize}
-              variant="face"
-              color="#042f24"
-              shellColor="#6ffbbe"
-              mood={state}
-            />
-          </View>
-        )}
       </Animated.View>
     </Pressable>
   );
@@ -220,10 +251,5 @@ const createStyles = (colors: ThemeColors) =>
       shadowOpacity: 0.25,
       shadowRadius: 8,
       elevation: 5,
-    },
-    iconOverlay: {
-      position: 'absolute',
-      justifyContent: 'center',
-      alignItems: 'center',
     },
   });

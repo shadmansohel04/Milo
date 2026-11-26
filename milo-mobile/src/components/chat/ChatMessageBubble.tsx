@@ -176,10 +176,7 @@ export default function ChatMessageBubble({
     >
       <View style={styles.assistantAvatar}>
         <MiloGlyph
-          size={19}
-          variant="face"
-          color={colors.primary}
-          shellColor={colors.surfaceContainer}
+          size={24}
           mood={isThinking ? 'thinking' : 'idle'}
         />
       </View>
