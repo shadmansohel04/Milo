@@ -22,7 +22,7 @@ async def run_nomodal_voice() -> None:
 
   stt_model = os.getenv("DEEPGRAM_STT_MODEL", "nova-2")
   tts_model = os.getenv("DEEPGRAM_TTS_MODEL", "aura-asteria-en")
-  endpointing_ms = os.getenv("DEEPGRAM_ENDPOINTING_MS", "400")
+  endpointing_ms = os.getenv("DEEPGRAM_ENDPOINTING_MS", "1200")
 
   deps = await get_agent_deps()
   history = []

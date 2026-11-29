@@ -8,6 +8,7 @@ import pydantic_ai
 from dotenv import load_dotenv
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.fallback import FallbackModel
+from pydantic_ai.realtime import RealtimeModelSettings, TurnDetection
 
 from conversational_agent.client import LedgerAPIClient
 from conversational_agent.models import (
@@ -52,6 +53,18 @@ REALTIME_VOICE_INSTRUCTIONS = (
   "You are in a live spoken voice session. Keep responses concise and conversational, "
   "and never say 'I don't have a name' or 'I am a large language model.'"
 )
+
+
+def get_realtime_model_settings() -> RealtimeModelSettings:
+  """Return realtime VAD settings with balanced silence tolerance for natural pauses."""
+  raw_ms = os.getenv("REALTIME_SILENCE_DURATION_MS", "1300")
+  try:
+    silence_ms = max(400, int(raw_ms))
+  except ValueError:
+    silence_ms = 1300
+  return RealtimeModelSettings(
+    turn_detection=TurnDetection(silence_duration_ms=silence_ms)
+  )
 
 
 def financial_context(categories: list[CategoryRecord]) -> str:
@@ -178,6 +191,7 @@ __all__ = [
   "delete_expense",
   "financial_context",
   "get_agent_deps",
+  "get_realtime_model_settings",
   "log_expense",
   "lookup_accounts",
   "lookup_budgets",

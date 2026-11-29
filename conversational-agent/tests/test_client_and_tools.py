@@ -21,6 +21,7 @@ os.environ.setdefault("GOOGLE_API_KEY", "fake-key")
 from conversational_agent.agent import (  # noqa: E402
   REALTIME_VOICE_INSTRUCTIONS,
   advisor_agent,
+  get_realtime_model_settings,
 )
 from conversational_agent.client import (  # noqa: E402
   LedgerAPIClient,
@@ -325,11 +326,17 @@ class TestLedgerAPIClientAndTools(unittest.IsolatedAsyncioTestCase):
     async with advisor_agent._resolve_realtime_session(
       fake_model,
       deps=deps,
+      model_settings=get_realtime_model_settings(),
       instructions=REALTIME_VOICE_INSTRUCTIONS,
     ) as resolved:
       instructions = resolved.instructions or ""
       tool_names = {t.name for t in resolved.model_request_parameters.function_tools}
+      resolved_model_settings = resolved.model_settings
 
+    self.assertEqual(
+      resolved_model_settings.get("turn_detection", {}).get("silence_duration_ms"),
+      1300,
+    )
     self.assertEqual(
       tool_names,
       {

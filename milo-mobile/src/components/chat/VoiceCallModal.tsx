@@ -20,7 +20,7 @@ import {
   useSpeechRecognitionEvent,
 } from 'expo-speech-recognition';
 import { VoiceSession, type VoiceState, type VoiceTranscript } from '@/services/voice-api';
-import { VoiceVadController } from '@/services/voice-vad';
+import { SpeechTurnBuffer, VoiceVadController } from '@/services/voice-vad';
 
 import VoiceAmbientCanvas from './voice/VoiceAmbientCanvas';
 import GeminiVisualizer from './voice/GeminiVisualizer';
@@ -88,8 +88,9 @@ export default function VoiceCallModal({
   const playerRef = useRef<AudioPlayer | null>(null);
   const activeRecorderRef = useRef<any>(null);
 
-  // Pure VAD Controller for fallback audio recording turn-taking
+  // Pure VAD & speech-turn buffers for natural turn-taking
   const vadRef = useRef(new VoiceVadController());
+  const speechTurnRef = useRef(new SpeechTurnBuffer());
 
   // Mutable state refs to avoid stale closures and race conditions across async flows
   const visibleRef = useRef(visible);
@@ -98,8 +99,6 @@ export default function VoiceCallModal({
   const isStartingRecorderRef = useRef(false);
   const isStartingListeningRef = useRef(false);
   const isSendingRef = useRef(false);
-  const activeTranscriptRef = useRef('');
-  const lastSpeechTimeRef = useRef(0);
   const isSpeechRecActiveRef = useRef(false);
   const listeningRequestIdRef = useRef(0);
   const playbackRequestIdRef = useRef(0);
@@ -150,8 +149,7 @@ export default function VoiceCallModal({
     setMeteringDb(-160);
     setIsMuted(false);
     isMutedRef.current = false;
-    activeTranscriptRef.current = '';
-    lastSpeechTimeRef.current = 0;
+    speechTurnRef.current.reset();
   }, []);
 
   const isListeningCancelled = useCallback((requestId?: number) => {
@@ -190,6 +188,7 @@ export default function VoiceCallModal({
       if (isListeningCancelled(requestId)) return;
 
       vadRef.current.reset();
+      speechTurnRef.current.reset();
       setIsUserSpeaking(false);
       setMeteringDb(-160);
 
@@ -233,8 +232,7 @@ export default function VoiceCallModal({
         setMeteringDb(-160);
         setLatestTranscript({ speaker: 'user', text });
         setPartialText('');
-        activeTranscriptRef.current = '';
-        lastSpeechTimeRef.current = 0;
+        speechTurnRef.current.reset();
 
         console.log(LOG_PREFIX, 'Sending client-transcribed text to Milo:', text);
         sessionRef.current?.sendTextPrompt(text);
@@ -277,17 +275,15 @@ export default function VoiceCallModal({
       await configureListeningAudioMode();
       if (isListeningCancelled(requestId)) return;
 
-      // 3. Reset speech tracking
-      activeTranscriptRef.current = '';
-      lastSpeechTimeRef.current = 0;
+      // 3. Reset per-session UI speaking indicator while keeping any buffered turn segments
       setIsUserSpeaking(false);
       setMeteringDb(-160);
 
-      // 4. Start on-device live speech recognition with live volume metering
+      // 4. Start on-device continuous live speech recognition with live volume metering
       ExpoSpeechRecognitionModule.start({
         lang: 'en-US',
         interimResults: true,
-        continuous: false,
+        continuous: true,
         addsPunctuation: true,
         volumeChangeEventOptions: {
           enabled: true,
@@ -334,16 +330,14 @@ export default function VoiceCallModal({
     }
     const text = event.results[0]?.transcript || '';
     if (text) {
-      activeTranscriptRef.current = text;
-      lastSpeechTimeRef.current = Date.now();
-      // Live transcribed text appears instantly on screen!
-      setPartialText(text);
+      const fullTranscript = speechTurnRef.current.onResult(
+        text,
+        Boolean(event.isFinal),
+        Date.now(),
+      );
+      // Live transcribed text appears instantly on screen across pauses!
+      setPartialText(fullTranscript);
       setIsUserSpeaking(true);
-    }
-
-    if (event.isFinal && text.trim()) {
-      console.log(LOG_PREFIX, 'Final transcript received:', text);
-      commitUserSpeechTurn(text.trim());
     }
   });
 
@@ -353,6 +347,7 @@ export default function VoiceCallModal({
       // Map to dB (-50 to 0) for GeminiVisualizer reactivity
       const normalizedDb = Math.min(Math.max((event.value / 10) * 45 - 45, -60), 0);
       setMeteringDb(normalizedDb);
+      speechTurnRef.current.onSpeechEnergy(normalizedDb, Date.now());
     }
   });
 
@@ -360,10 +355,8 @@ export default function VoiceCallModal({
     if (!visibleRef.current || isMutedRef.current || stateRef.current !== 'listening') {
       return;
     }
-    console.log(LOG_PREFIX, 'Speech pause detected by OS recognizer.');
-    if (activeTranscriptRef.current.trim()) {
-      commitUserSpeechTurn(activeTranscriptRef.current.trim());
-    }
+    console.log(LOG_PREFIX, 'Speech pause detected by OS recognizer; waiting for silence window.');
+    setIsUserSpeaking(false);
   });
 
   useSpeechRecognitionEvent('error', (event) => {
@@ -373,6 +366,7 @@ export default function VoiceCallModal({
     }
     console.warn(LOG_PREFIX, 'Speech recognition event error:', event.error, event.message);
     if (event.error === 'no-speech' || event.error === 'speech-timeout') {
+      speechTurnRef.current.onRecognizerSessionEnded();
       if (
         visibleRef.current &&
         stateRef.current === 'listening' &&
@@ -387,6 +381,7 @@ export default function VoiceCallModal({
   useSpeechRecognitionEvent('end', () => {
     console.log(LOG_PREFIX, 'Speech recognition session ended.');
     isSpeechRecActiveRef.current = false;
+    speechTurnRef.current.onRecognizerSessionEnded();
     if (
       visibleRef.current &&
       stateRef.current === 'listening' &&
@@ -475,9 +470,8 @@ export default function VoiceCallModal({
       // its 'end' event cannot restart the mic and hijack audio routing.
       updateState('speaking');
       stopSpeechRecognition();
-      activeTranscriptRef.current = '';
-      lastSpeechTimeRef.current = 0;
       vadRef.current.reset();
+      speechTurnRef.current.reset();
       setIsUserSpeaking(false);
       setMeteringDb(-160);
 
@@ -561,6 +555,7 @@ export default function VoiceCallModal({
     sessionRef.current?.interrupt();
     updateState('listening');
     vadRef.current.reset();
+    speechTurnRef.current.reset();
     if (!isMutedRef.current) {
       startListening();
     }
@@ -572,8 +567,9 @@ export default function VoiceCallModal({
     if (currentState === 'speaking') {
       handleInterrupt();
     } else if (currentState === 'listening') {
-      if (activeTranscriptRef.current.trim()) {
-        commitUserSpeechTurn(activeTranscriptRef.current.trim());
+      const bufferedTranscript = speechTurnRef.current.getFullTranscript();
+      if (bufferedTranscript) {
+        commitUserSpeechTurn(bufferedTranscript);
       } else if (vadRef.current.hasSpoken || vadRef.current.isSpeaking) {
         await stopAndSendRecording();
       } else {
@@ -590,6 +586,7 @@ export default function VoiceCallModal({
       stopSpeechRecognition();
       void stopActiveRecorder();
       vadRef.current.reset();
+      speechTurnRef.current.reset();
       setIsUserSpeaking(false);
       setMeteringDb(-160);
     } else if (stateRef.current === 'listening') {
@@ -639,16 +636,14 @@ export default function VoiceCallModal({
 
       if (isMutedRef.current) return;
 
-      // Client-side STT silence turn commit: if user has spoken and pauses for 800ms
-      if (
-        state === 'listening' &&
-        activeTranscriptRef.current.trim().length > 0 &&
-        lastSpeechTimeRef.current > 0 &&
-        now - lastSpeechTimeRef.current > 800
-      ) {
-        console.log(LOG_PREFIX, 'Silence pause detected after client speech. Auto-sending turn!');
-        commitUserSpeechTurn(activeTranscriptRef.current.trim());
-        return;
+      // Client-side STT silence turn commit: wait for SpeechTurnBuffer silence window
+      if (state === 'listening' && speechTurnRef.current.shouldCommit(now)) {
+        const fullTranscript = speechTurnRef.current.getFullTranscript();
+        if (fullTranscript) {
+          console.log(LOG_PREFIX, 'Silence pause detected after client speech. Auto-sending turn!');
+          commitUserSpeechTurn(fullTranscript);
+          return;
+        }
       }
 
       // Fallback Audio Recorder processing (if client speech recognition not active)
@@ -766,6 +761,8 @@ export default function VoiceCallModal({
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       stopSpeechRecognition();
       void stopActiveRecorder();
+      speechTurnRef.current.reset();
+      vadRef.current.reset();
       setIsUserSpeaking(false);
       setMeteringDb(-160);
       setPartialText('');

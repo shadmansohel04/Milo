@@ -9,6 +9,7 @@ from conversational_agent.agent import (
   REALTIME_VOICE_INSTRUCTIONS,
   advisor_agent,
   get_agent_deps,
+  get_realtime_model_settings,
 )
 from conversational_agent.client import close_http_client
 
@@ -34,6 +35,7 @@ async def run_voice() -> None:
     realtime_advisor = advisor_agent.realtime(
       model_name,
       deps=deps,
+      model_settings=get_realtime_model_settings(),
       usage_limits=safety_limits,
       instructions=REALTIME_VOICE_INSTRUCTIONS,
     )

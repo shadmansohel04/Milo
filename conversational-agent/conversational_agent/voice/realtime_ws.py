@@ -6,7 +6,11 @@ from fastapi import WebSocket, WebSocketDisconnect
 from pydantic_ai.realtime import infer_realtime_model
 from pydantic_ai.usage import UsageLimits
 
-from conversational_agent.agent import REALTIME_VOICE_INSTRUCTIONS, advisor_agent
+from conversational_agent.agent import (
+  REALTIME_VOICE_INSTRUCTIONS,
+  advisor_agent,
+  get_realtime_model_settings,
+)
 from conversational_agent.models import AgentDeps
 
 logger = logging.getLogger("conversational_agent.voice.realtime_ws")
@@ -23,6 +27,7 @@ async def run_realtime_ws(websocket: WebSocket, deps: AgentDeps) -> None:
   realtime_advisor = advisor_agent.realtime(
     model_name,
     deps=deps,
+    model_settings=get_realtime_model_settings(),
     usage_limits=safety_limits,
     instructions=REALTIME_VOICE_INSTRUCTIONS,
   )

@@ -14,8 +14,8 @@ export const DEFAULT_VAD_CONFIG: VoiceVadConfig = {
   silenceThresholdDb: -33,
   // Minimum sustained speech to confirm intentional utterance (filters clicks/coughs).
   minSpeechDurationMs: 200,
-  // Silence pause duration before auto-sending user speech (800ms feels snappy and natural).
-  silenceDurationMs: 800,
+  // Silence pause duration before auto-sending user speech (1400ms allows brief mid-sentence pauses).
+  silenceDurationMs: 1400,
   // Maximum single utterance before auto-sending.
   maxUtteranceDurationMs: 15000,
   // Safety timeout in thinking state.
@@ -135,5 +135,85 @@ export class VoiceVadController {
     }
 
     return actions;
+  }
+}
+
+function mergeTranscriptSegments(committed: string, next: string): string {
+  const cleanCommitted = committed.trim();
+  const cleanNext = next.trim();
+  if (!cleanCommitted) return cleanNext;
+  if (!cleanNext) return cleanCommitted;
+  if (cleanNext.toLowerCase().startsWith(cleanCommitted.toLowerCase())) {
+    return cleanNext;
+  }
+  return `${cleanCommitted} ${cleanNext}`;
+}
+
+/**
+ * Buffers client-side STT results across short pauses and OS recognizer restarts
+ * so brief conversational gaps do not prematurely cut off the user's turn.
+ */
+export class SpeechTurnBuffer {
+  public silenceDurationMs: number;
+  private committedText = '';
+  private interimText = '';
+  private lastSpeechActivityAt = 0;
+
+  constructor(silenceDurationMs: number = DEFAULT_VAD_CONFIG.silenceDurationMs) {
+    this.silenceDurationMs = silenceDurationMs;
+  }
+
+  public reset(): void {
+    this.committedText = '';
+    this.interimText = '';
+    this.lastSpeechActivityAt = 0;
+  }
+
+  public getFullTranscript(): string {
+    return mergeTranscriptSegments(this.committedText, this.interimText);
+  }
+
+  public onResult(transcript: string, isFinal: boolean, now: number): string {
+    const clean = transcript.trim();
+    if (!clean) {
+      return this.getFullTranscript();
+    }
+
+    const prevFull = this.getFullTranscript();
+    if (isFinal) {
+      this.committedText = mergeTranscriptSegments(this.committedText, clean);
+      this.interimText = '';
+    } else {
+      this.interimText = clean;
+    }
+
+    const nextFull = this.getFullTranscript();
+    if (isFinal || nextFull !== prevFull) {
+      this.lastSpeechActivityAt = now;
+    }
+    return nextFull;
+  }
+
+  public onRecognizerSessionEnded(): void {
+    this.committedText = this.getFullTranscript();
+    this.interimText = '';
+  }
+
+  public onSpeechEnergy(
+    meteringDb: number,
+    now: number,
+    thresholdDb: number = DEFAULT_VAD_CONFIG.speechOnsetThresholdDb,
+  ): void {
+    if (this.getFullTranscript().length > 0 && meteringDb > thresholdDb) {
+      this.lastSpeechActivityAt = now;
+    }
+  }
+
+  public shouldCommit(now: number): boolean {
+    return (
+      this.getFullTranscript().length > 0 &&
+      this.lastSpeechActivityAt > 0 &&
+      now - this.lastSpeechActivityAt >= this.silenceDurationMs
+    );
   }
 }
