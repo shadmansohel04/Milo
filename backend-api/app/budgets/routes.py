@@ -1,10 +1,13 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import CurrentUser
+from app.auth.models import User
+from app.budgets.healing import schedule_healing_for_user
 from app.budgets.schemas import (
 	BudgetCreate,
 	BudgetResponse,
@@ -43,8 +46,14 @@ async def get_budgets(
 		date | None,
 		Query(description="Any date in the month to report on. Defaults to this month."),
 	] = None,
+	x_timezone: Annotated[str | None, Header(alias="X-Timezone")] = None,
 ) -> BudgetSummaryResponse:
-	summary = await list_budgets(db, current_user.userid, month)
+	user_tz = x_timezone
+	if user_tz is None and isinstance(db, AsyncSession):
+		raw_tz = await db.scalar(select(User.timezone).where(User.userid == current_user.userid))
+		if isinstance(raw_tz, str):
+			user_tz = raw_tz
+	summary = await list_budgets(db, current_user.userid, month, user_timezone=user_tz)
 	return BudgetSummaryResponse.model_validate(summary)
 
 
@@ -64,8 +73,12 @@ async def set_overall_budget(
 	payload: OverallBudgetUpdate,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> OverallBudgetResponse:
 	updated = await set_user_overall_budget(db, current_user.userid, payload.amount)
+	schedule_healing_for_user(
+		background_tasks, db, current_user.userid, trigger_source="budget_edit"
+	)
 	return OverallBudgetResponse(
 		monthly_budget=float(updated) if updated is not None else None
 	)
@@ -143,6 +156,7 @@ async def put_budget(
 	budget_data: BudgetUpdate,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> BudgetResponse:
 	try:
 		updated = await update_budget(db, current_user.userid, budgetid, budget_data)
@@ -156,6 +170,9 @@ async def put_budget(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Budget not found",
 		)
+	schedule_healing_for_user(
+		background_tasks, db, current_user.userid, trigger_source="budget_edit"
+	)
 	return BudgetResponse.model_validate(updated)
 
 
@@ -165,6 +182,7 @@ async def patch_budget_rules(
 	rules_data: BudgetRulesUpdate,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> BudgetResponse:
 	updated = await update_budget_rules(db, current_user.userid, budgetid, rules_data)
 	if not updated:
@@ -172,6 +190,9 @@ async def patch_budget_rules(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Budget not found",
 		)
+	schedule_healing_for_user(
+		background_tasks, db, current_user.userid, trigger_source="budget_edit"
+	)
 	return BudgetResponse.model_validate(updated)
 
 
@@ -180,6 +201,7 @@ async def remove_budget(
 	budgetid: int,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> DeleteResponse:
 	success = await delete_budget(db, current_user.userid, budgetid)
 	if not success:
@@ -187,4 +209,7 @@ async def remove_budget(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Budget not found",
 		)
+	schedule_healing_for_user(
+		background_tasks, db, current_user.userid, trigger_source="budget_edit"
+	)
 	return DeleteResponse(message="Budget deleted successfully")

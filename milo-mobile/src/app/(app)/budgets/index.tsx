@@ -278,16 +278,25 @@ export default function BudgetsScreen() {
                 {healing.applied_proposals.map((applied) => (
                   <View key={applied.id} style={styles.appliedRow}>
                     <View style={styles.appliedInfo}>
-                      <Text style={styles.appliedTitle}>
-                        +{formatMoney(applied.covered_amount)} to {applied.target_category_name}
-                      </Text>
+                      <View style={styles.appliedTitleRow}>
+                        <Text style={styles.appliedTitle}>
+                          +{formatMoney(applied.covered_amount)} to {applied.target_category_name}
+                        </Text>
+                        {applied.execution_mode === 'auto_heal' && (
+                          <View style={styles.autoHealPill}>
+                            <Text style={styles.autoHealPillText}>Auto-Healed</Text>
+                          </View>
+                        )}
+                      </View>
                       <Text style={styles.appliedSub} numberOfLines={2}>
-                        {applied.transfers
-                          .map(
-                            (t) =>
-                              `${formatMoney(t.amount)} from ${t.from_category_name ?? 'Unallocated'}`,
-                          )
-                          .join(' · ')}
+                        {applied.execution_mode === 'auto_heal' && applied.coaching_text
+                          ? applied.coaching_text
+                          : applied.transfers
+                              .map(
+                                (t) =>
+                                  `${formatMoney(t.amount)} from ${t.from_category_name ?? 'Unallocated'}`,
+                              )
+                              .join(' · ')}
                       </Text>
                     </View>
                     <PressableScale
@@ -452,6 +461,24 @@ const createStyles = (colors: ThemeColors) =>
     appliedInfo: {
       flex: 1,
       gap: 2,
+    },
+    appliedTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    autoHealPill: {
+      backgroundColor: withAlpha(colors.primary, 0.14),
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: borderRadius.sm,
+    },
+    autoHealPillText: {
+      ...typography.labelSm,
+      color: colors.primary,
+      fontSize: 10,
+      fontWeight: '700',
     },
     appliedTitle: {
       ...typography.labelLg,

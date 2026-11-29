@@ -16,12 +16,12 @@ def test_spend_subquery_only_includes_positive_expenses_and_excludes_income() ->
 	sql = str(statement.compile(dialect=postgresql.dialect()))
 
 	assert "expenses.amount >" in sql
-	assert "plaid_transactions.amount >" in sql
+	assert "plaid_transactions.amount !=" in sql
+	assert "NOT IN" in sql
 	assert "categories.plaid_code" in sql
 	assert "plaid_transactions.categoryid" in sql
 	assert "plaid_transactions.hidden IS false" in sql
 	assert "plaid_transactions.is_transfer IS false" in sql
-	assert "plaid_category_primary IS DISTINCT FROM" in sql
 
 
 @pytest.mark.asyncio

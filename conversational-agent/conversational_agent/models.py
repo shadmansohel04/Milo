@@ -28,6 +28,7 @@ __all__ = [
   "HealingProposalRecord",
   "BaselineRecommendationRecord",
   "HealingOverviewRecord",
+  "HealingPreferenceRecord",
   "SyncSummaryRecord",
   "ItemSyncResult",
   "SyncTransactionsResult",
@@ -123,7 +124,10 @@ class BudgetRecord(BaseModel):
   baseline_limit: float | None = None
   adjustment: float = 0.0
   flexibility: str = "elastic"
+  flexibility_source: str = "default"
   min_floor: float | None = None
+  committed_upcoming: float = 0.0
+  burn_rate_index: float = 0.0
   spent: float
   remaining: float
 
@@ -151,7 +155,10 @@ class BudgetGroupRecord(BaseModel):
   baseline_limit: float | None = None
   adjustment: float = 0.0
   flexibility: str = "elastic"
+  flexibility_source: str = "default"
   min_floor: float | None = None
+  committed_upcoming: float = 0.0
+  burn_rate_index: float = 0.0
   children: list[SubBudgetRecord]
 
 
@@ -189,6 +196,10 @@ class HealingProposalRecord(BaseModel):
   covered_amount: float
   shortfall_amount: float
   shock_type: str
+  trigger_kind: str = "actual_overage"
+  execution_mode: str = "propose_trade_off"
+  decision_source: str = "deterministic_fallback"
+  llm_confidence: float | None = None
   coaching_text: str
   trigger_merchants: list[str] = []
   actionable_cuts: list[ActionableCutHintRecord] = []
@@ -196,6 +207,16 @@ class HealingProposalRecord(BaseModel):
   created_at: datetime
   applied_at: datetime | None = None
   reverted_at: datetime | None = None
+
+
+class HealingPreferenceRecord(BaseModel):
+  preference_summary: str = ""
+  donor_avoid_ids: list[int] = []
+  donor_prefer_ids: list[int] = []
+  feedback_count: int = 0
+  auto_heal_enabled: bool = True
+  auto_heal_max_amount: float = 50.0
+  timezone: str = "UTC"
 
 
 class BaselineRecommendationRecord(BaseModel):

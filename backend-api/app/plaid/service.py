@@ -187,6 +187,8 @@ async def sync_plaid_item(
   await db.commit()
 
   summary = SyncSummary(status="success")
+  summary._is_initial_sync = item.cursor is None
+  affected_ids: list[str] = []
   try:
     access_token = decrypt_access_token(
       item.access_token,
@@ -235,6 +237,10 @@ async def sync_plaid_item(
 
       added = list(response.added)
       modified = list(response.modified)
+      for tx in [*added, *modified]:
+        tx_id = _transaction_value(tx, "transaction_id")
+        if tx_id:
+          affected_ids.append(str(tx_id))
       await _upsert_transactions(db, item.id, [*added, *modified])
       summary.transactions_added += len(added)
       summary.transactions_updated += len(modified)
@@ -250,6 +256,8 @@ async def sync_plaid_item(
       if not response.has_more:
         break
 
+    summary._affected_transaction_ids = list(dict.fromkeys(affected_ids))
+    summary._sync_cursor = cursor
     return summary
   finally:
     await db.rollback()

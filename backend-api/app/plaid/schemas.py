@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 class LinkTokenResponse(BaseModel):
@@ -31,6 +31,9 @@ class SyncSummary(BaseModel):
     "failed",
   ]
   failure_reason: str | None = None
+  _affected_transaction_ids: list[str] = PrivateAttr(default_factory=list)
+  _sync_cursor: str | None = PrivateAttr(default=None)
+  _is_initial_sync: bool = PrivateAttr(default=False)
 
 
 class PublicTokenExchangeResponse(BaseModel):

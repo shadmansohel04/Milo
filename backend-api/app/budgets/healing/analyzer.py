@@ -14,6 +14,7 @@ from app.budgets.healing.defaults import (
 	discretionary_label_for_code,
 	is_essential_detailed_code,
 )
+from app.budgets.healing.profiler import BehavioralMetrics, compute_burn_rate_metrics
 from app.budgets.service.spend import _fetch_budgets, _month_bounds
 from app.category.models import Category
 from app.expenses.models import Expense
@@ -65,6 +66,9 @@ class CategoryBudgetState:
 	spent: Decimal
 	flexibility: str
 	min_floor: Decimal | None
+	committed_upcoming: Decimal = Decimal("0.00")
+	flexibility_source: str = "default"
+	pending_holds: Decimal = Decimal("0.00")
 
 
 @dataclass
@@ -84,6 +88,15 @@ class CategoryAnalysis:
 	discretionary_spend_mtd: Decimal = Decimal("0.00")
 	discretionary_label: str = "purchases"
 	avg_discretionary_ticket: Decimal | None = None
+	committed_upcoming: Decimal = Decimal("0.00")
+	pending_holds: Decimal = Decimal("0.00")
+	burn_rate_index: Decimal = Decimal("0.00")
+	projected_overage: Decimal = Decimal("0.00")
+	elasticity_score: Decimal = Decimal("0.500")
+	avg_eom_surplus: Decimal = Decimal("0.00")
+	surplus_frequency: Decimal = Decimal("0.000")
+	tight_month_cut_tendency: Decimal = Decimal("0.000")
+	trigger_kind: str = "actual_overage"
 
 
 @dataclass(frozen=True)
@@ -197,6 +210,8 @@ def analyze_discretionary_breakdown(
 	code_totals: dict[str, Decimal] = {}
 
 	for t in txns:
+		if t.amount <= 0:
+			continue
 		sub_lower = (t.subcategory_name or "").lower()
 		is_essential = is_essential_detailed_code(t.detailed_code) or any(
 			tok in sub_lower for tok in ("grocer", "pharmacy", "gas", "transit")
@@ -220,8 +235,10 @@ def analyze_discretionary_breakdown(
 	if discretionary_txns:
 		avg_ticket = _q2(discretionary_total / Decimal(len(discretionary_txns)))
 	elif txns:
-		total = sum((t.amount for t in txns), Decimal("0"))
-		avg_ticket = _q2(total / Decimal(len(txns)))
+		pos_txns = [t for t in txns if t.amount > 0]
+		if pos_txns:
+			total = sum((t.amount for t in pos_txns), Decimal("0"))
+			avg_ticket = _q2(total / Decimal(len(pos_txns)))
 
 	return _q2(essential), _q2(discretionary_total), label, avg_ticket
 
@@ -233,6 +250,7 @@ def analyze_category_state(
 	today: date,
 	month_start: date,
 	month_end: date,
+	behavioral_profile: BehavioralMetrics | None = None,
 ) -> CategoryAnalysis:
 	"""Run deterministic capacity, pace, shock, and behavioral breakdown analysis."""
 	completed_months, median, p75 = compute_historical_stats(historical_totals)
@@ -248,9 +266,18 @@ def analyze_category_state(
 
 	remaining_raw = _q2(max(Decimal("0.00"), state.effective_limit - state.spent))
 	deficit = _q2(max(Decimal("0.00"), state.spent - state.effective_limit))
+	burn_rate, projected_overage = compute_burn_rate_metrics(
+		spent=state.spent,
+		effective_limit=state.effective_limit,
+		projected_eom=projected_eom,
+		today=today,
+		month_start=month_start,
+		month_end=month_end,
+	)
 
 	min_daily = MIN_DAILY_BUFFER_BY_PLAID.get(state.plaid_code or "", Decimal("0.00"))
-	daily_floor = state.spent + min_daily * Decimal(max(0, days_remaining))
+	committed = _q2(max(Decimal("0.00"), state.committed_upcoming))
+	daily_floor = state.spent + committed + min_daily * Decimal(max(0, days_remaining))
 	protected_floor = max(state.min_floor or Decimal("0.00"), daily_floor)
 	headroom = _q2(max(Decimal("0.00"), state.effective_limit - protected_floor))
 
@@ -260,7 +287,10 @@ def analyze_category_state(
 	else:
 		# Cold-start safeguard: require >= 2 completed months before claiming chronic surplus.
 		if completed_months >= 2:
-			raw_surplus = max(Decimal("0.00"), state.effective_limit - max(projected_eom, p75))
+			raw_surplus = max(
+				Decimal("0.00"),
+				state.effective_limit - max(projected_eom, p75, state.spent + committed),
+			)
 			chronic_surplus = _q2(min(headroom, raw_surplus))
 		else:
 			chronic_surplus = Decimal("0.00")
@@ -273,6 +303,12 @@ def analyze_category_state(
 	shock_type, trigger_merchants = classify_shock(txns, state.effective_limit)
 	essential_mtd, discretionary_mtd, disc_label, avg_ticket = (
 		analyze_discretionary_breakdown(txns, state.name)
+	)
+
+	trigger_kind = (
+		"actual_overage"
+		if deficit > 0
+		else ("projected_overage" if projected_overage > 0 else "actual_overage")
 	)
 
 	return CategoryAnalysis(
@@ -291,6 +327,25 @@ def analyze_category_state(
 		discretionary_spend_mtd=discretionary_mtd,
 		discretionary_label=disc_label,
 		avg_discretionary_ticket=avg_ticket,
+		committed_upcoming=committed,
+		pending_holds=state.pending_holds,
+		burn_rate_index=burn_rate,
+		projected_overage=projected_overage,
+		elasticity_score=(
+			behavioral_profile.elasticity_score if behavioral_profile else Decimal("0.500")
+		),
+		avg_eom_surplus=(
+			behavioral_profile.avg_eom_surplus if behavioral_profile else Decimal("0.00")
+		),
+		surplus_frequency=(
+			behavioral_profile.surplus_frequency if behavioral_profile else Decimal("0.000")
+		),
+		tight_month_cut_tendency=(
+			behavioral_profile.tight_month_cut_tendency
+			if behavioral_profile
+			else Decimal("0.000")
+		),
+		trigger_kind=trigger_kind,
 	)
 
 
@@ -376,9 +431,11 @@ async def fetch_historical_monthly_totals(
 		)
 		.where(
 			Expense.userid == user_id,
-			Expense.amount > 0,
 			Expense.spent_on >= hist_start,
 			Expense.spent_on < month_start,
+			func.coalesce(Category.plaid_code, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
 		)
 	)
 
@@ -403,8 +460,13 @@ async def fetch_historical_monthly_totals(
 			PlaidTransaction.pending.is_(False),
 			PlaidTransaction.hidden.is_(False),
 			PlaidTransaction.is_transfer.is_(False),
-			PlaidTransaction.amount > 0,
-			PlaidTransaction.plaid_category_primary.is_distinct_from("INCOME"),
+			PlaidTransaction.amount != 0,
+			func.coalesce(PlaidTransaction.plaid_category_primary, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
+			func.coalesce(parent.plaid_code, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
 			PlaidTransaction.transaction_date >= hist_start,
 			PlaidTransaction.transaction_date < month_start,
 		)
@@ -415,7 +477,7 @@ async def fetch_historical_monthly_totals(
 		select(
 			combined.c.parent_id,
 			combined.c.m,
-			func.sum(combined.c.amount).label("total"),
+			func.greatest(Decimal(0), func.sum(combined.c.amount)).label("total"),
 		)
 		.group_by(combined.c.parent_id, combined.c.m)
 	)
@@ -519,22 +581,71 @@ async def fetch_month_transactions(
 	return by_parent
 
 
+async def fetch_pending_holds_by_category(
+	db: AsyncSession,
+	user_id: int,
+	start: date,
+	end: date,
+) -> dict[int, Decimal]:
+	"""Return pending non-transfer debit holds per parent category for LLM context only."""
+	if not isinstance(db, AsyncSession):
+		return {}
+
+	eff_cid = plaid_effective_categoryid()
+	plaid_cat = aliased(Category)
+	stmt = (
+		select(
+			func.coalesce(plaid_cat.parent_categoryid, plaid_cat.categoryid).label("parent_id"),
+			func.sum(PlaidTransaction.amount).label("total"),
+		)
+		.select_from(PlaidTransaction)
+		.join(PlaidItem, PlaidTransaction.plaid_item_id == PlaidItem.id)
+		.join(
+			plaid_cat,
+			and_(
+				plaid_cat.categoryid == eff_cid,
+				plaid_cat.userid == func.coalesce(PlaidTransaction.category_userid, 0),
+			),
+		)
+		.where(
+			PlaidItem.user_id == user_id,
+			PlaidTransaction.pending.is_(True),
+			PlaidTransaction.hidden.is_(False),
+			PlaidTransaction.is_transfer.is_(False),
+			PlaidTransaction.amount > 0,
+			func.coalesce(PlaidTransaction.plaid_category_primary, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
+			PlaidTransaction.transaction_date >= start,
+			PlaidTransaction.transaction_date < end,
+		)
+		.group_by(func.coalesce(plaid_cat.parent_categoryid, plaid_cat.categoryid))
+	)
+	rows = (await db.execute(stmt)).mappings().all()
+	return {int(r["parent_id"]): _q2(Decimal(r["total"])) for r in rows}
+
+
 async def load_budget_states(
 	db: AsyncSession,
 	user_id: int,
 	month: date | None = None,
+	committed_by_cat: dict[int, Decimal] | None = None,
+	pending_by_cat: dict[int, Decimal] | None = None,
 ) -> tuple[date, date, list[CategoryBudgetState]]:
 	"""Load active budgeted top-level categories for `month`."""
 	start, end = _month_bounds(month)
 	rows = await _fetch_budgets(db, user_id, start, end)
+	committed_map = committed_by_cat or {}
+	pending_map = pending_by_cat or {}
 	states: list[CategoryBudgetState] = []
 	for row in rows:
 		if row["budgetid"] is None:
 			continue
+		cid = int(row["categoryid"])
 		states.append(
 			CategoryBudgetState(
 				budgetid=int(row["budgetid"]),
-				categoryid=int(row["categoryid"]),
+				categoryid=cid,
 				category_userid=int(row["category_userid"]),
 				name=str(row["name"]),
 				icon=row["icon"],
@@ -545,6 +656,9 @@ async def load_budget_states(
 				spent=Decimal(row["spent"]),
 				flexibility=str(row["flexibility"]),
 				min_floor=Decimal(row["min_floor"]) if row["min_floor"] is not None else None,
+				committed_upcoming=committed_map.get(cid, Decimal("0.00")),
+				flexibility_source=str(row.get("flexibility_source", "default")),
+				pending_holds=pending_map.get(cid, Decimal("0.00")),
 			)
 		)
 	return start, end, states

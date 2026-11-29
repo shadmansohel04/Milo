@@ -11,8 +11,25 @@ from app.budgets.healing.analyzer import (
 	detect_baseline_drift,
 	project_eom_spend,
 )
-from app.budgets.healing.defaults import default_flexibility_for_plaid_code
-from app.budgets.healing.planner import build_healing_plan
+from app.budgets.healing.defaults import (
+	default_flexibility_for_plaid_code,
+	user_local_date,
+)
+from app.budgets.healing.guardrails import (
+	InvalidTransferPlanError,
+	UserHealingSettings,
+	can_auto_heal,
+	maybe_apply_implicit_tier,
+	validate_healing_plan,
+)
+from app.budgets.healing.planner import PlannedTransfer, build_healing_plan
+from app.budgets.healing.profiler import (
+	HistoricalTx,
+	compute_behavioral_profiles,
+	compute_burn_rate_metrics,
+	detect_recurring_commitments,
+	is_projected_overage_actionable,
+)
 
 
 def _make_state(
@@ -49,9 +66,14 @@ def test_default_flexibility_mappings() -> None:
 	assert default_flexibility_for_plaid_code("LOAN_PAYMENTS") == "protected"
 	assert default_flexibility_for_plaid_code("MEDICAL") == "protected"
 	assert default_flexibility_for_plaid_code("BANK_FEES") == "protected"
+	assert default_flexibility_for_plaid_code("GOVERNMENT_AND_NON_PROFIT") == "protected"
+	assert default_flexibility_for_plaid_code("INCOME") == "protected"
+	assert default_flexibility_for_plaid_code("TRANSFER_OUT") == "protected"
 	assert default_flexibility_for_plaid_code("TRANSPORTATION") == "semi_flexible"
 	assert default_flexibility_for_plaid_code("FOOD_AND_DRINK") == "elastic"
 	assert default_flexibility_for_plaid_code(None) == "elastic"
+	assert isinstance(user_local_date("America/New_York"), date)
+	assert isinstance(user_local_date("Invalid/Zone"), date)
 
 
 def test_historical_stats_and_early_month_damping() -> None:
@@ -300,3 +322,216 @@ def test_detect_baseline_drift_flags_consistent_underspend() -> None:
 	assert len(recs) == 1
 	assert recs[0].direction == "under_budget"
 	assert recs[0].suggested_baseline < Decimal("200.00")
+
+
+def test_guardrails_block_drawing_flexible_donor_below_spent_or_committed() -> None:
+	import pytest
+
+	donor = CategoryBudgetState(
+		budgetid=11,
+		categoryid=3,
+		category_userid=0,
+		name="Personal Care",
+		icon="label",
+		plaid_code="PERSONAL_CARE",
+		baseline_limit=Decimal("150.00"),
+		effective_limit=Decimal("150.00"),
+		adjustment=Decimal("0.00"),
+		spent=Decimal("50.00"),
+		flexibility="elastic",
+		min_floor=None,
+		committed_upcoming=Decimal("60.00"),  # e.g., $60 gym membership later this month
+	)
+	target = _make_state(categoryid=1, name="Entertainment", baseline="100.00", spent="160.00")
+	states = {1: target, 3: donor}
+
+	# $50 spent + $60 committed = $110 floor -> max safe transfer is $40.
+	validate_healing_plan([(3, Decimal("40.00"))], 1, states, Decimal("0.00"))
+
+	with pytest.raises(InvalidTransferPlanError, match="safe remaining limit"):
+		validate_healing_plan([(3, Decimal("45.00"))], 1, states, Decimal("0.00"))
+
+
+def test_can_auto_heal_enforces_cap_elastic_only_and_avoid_list() -> None:
+	ent = _make_state(categoryid=1, name="Entertainment", baseline="200.00", spent="20.00")
+	trans = _make_state(
+		categoryid=2,
+		name="Transportation",
+		plaid_code="TRANSPORTATION",
+		baseline="200.00",
+		spent="20.00",
+		flexibility="semi_flexible",
+	)
+	states = {1: ent, 2: trans}
+	settings = UserHealingSettings(auto_heal_enabled=True, auto_heal_max_amount=Decimal("50.00"))
+
+	ok, reason = can_auto_heal(
+		covered_amount=Decimal("35.00"),
+		shortfall_amount=Decimal("0.00"),
+		transfers=[PlannedTransfer(1, 0, "Entertainment", 3, 0, Decimal("35.00"), "discretionary_cut")],
+		states_by_cat=states,
+		user_settings=settings,
+		trigger_kind="actual_overage",
+	)
+	assert ok is True
+	assert reason is None
+
+	# Over $50 cap -> blocked
+	ok_cap, _ = can_auto_heal(
+		covered_amount=Decimal("60.00"),
+		shortfall_amount=Decimal("0.00"),
+		transfers=[PlannedTransfer(1, 0, "Entertainment", 3, 0, Decimal("60.00"), "discretionary_cut")],
+		states_by_cat=states,
+		user_settings=settings,
+	)
+	assert ok_cap is False
+
+	# semi_flexible donor -> blocked
+	ok_semi, _ = can_auto_heal(
+		covered_amount=Decimal("30.00"),
+		shortfall_amount=Decimal("0.00"),
+		transfers=[PlannedTransfer(2, 0, "Transportation", 3, 0, Decimal("30.00"), "chronic_surplus")],
+		states_by_cat=states,
+		user_settings=settings,
+	)
+	assert ok_semi is False
+
+	# Projected overage -> blocked
+	ok_proj, _ = can_auto_heal(
+		covered_amount=Decimal("30.00"),
+		shortfall_amount=Decimal("0.00"),
+		transfers=[PlannedTransfer(1, 0, "Entertainment", 3, 0, Decimal("30.00"), "discretionary_cut")],
+		states_by_cat=states,
+		user_settings=settings,
+		trigger_kind="projected_overage",
+	)
+	assert ok_proj is False
+
+	# Avoided donor -> blocked
+	ok_avoid, _ = can_auto_heal(
+		covered_amount=Decimal("30.00"),
+		shortfall_amount=Decimal("0.00"),
+		transfers=[PlannedTransfer(1, 0, "Entertainment", 3, 0, Decimal("30.00"), "discretionary_cut")],
+		states_by_cat=states,
+		user_settings=settings,
+		donor_avoid_ids={1},
+	)
+	assert ok_avoid is False
+
+
+def test_layer2_recurring_detection_locks_unpaid_gym_membership() -> None:
+	txns = [
+		HistoricalTx(11, 0, Decimal("60.00"), date(2026, 8, 25), "Planet Fitness #412"),
+		HistoricalTx(11, 0, Decimal("60.00"), date(2026, 9, 25), "PLANET FITNESS 412"),
+		HistoricalTx(11, 0, Decimal("60.00"), date(2026, 10, 25), "Planet Fitness"),
+		HistoricalTx(11, 0, Decimal("20.00"), date(2026, 11, 5), "Sephora"),
+	]
+	commitments, committed_by_cat = detect_recurring_commitments(
+		txns,
+		today=date(2026, 11, 12),
+		month_start=date(2026, 11, 1),
+		month_end=date(2026, 12, 1),
+	)
+	assert len(commitments) == 1
+	assert commitments[0].merchant_key == "planet fitness"
+	assert commitments[0].cadence == "monthly"
+	assert committed_by_cat[11] == Decimal("60.00")
+
+	# Verify committed $60 reduces safe_elastic_slack on a $150 budget with $20 spent.
+	pc_state = CategoryBudgetState(
+		budgetid=110,
+		categoryid=11,
+		category_userid=0,
+		name="Personal Care",
+		icon="label",
+		plaid_code="PERSONAL_CARE",
+		baseline_limit=Decimal("150.00"),
+		effective_limit=Decimal("150.00"),
+		adjustment=Decimal("0.00"),
+		spent=Decimal("20.00"),
+		flexibility="elastic",
+		min_floor=None,
+		committed_upcoming=committed_by_cat[11],
+	)
+	analysis = analyze_category_state(
+		pc_state,
+		historical_totals=[Decimal("80.00"), Decimal("85.00")],
+		txns=[],
+		today=date(2026, 11, 12),
+		month_start=date(2026, 11, 1),
+		month_end=date(2026, 12, 1),
+	)
+	# $150 - ($20 spent + $60 locked gym) = $70 max safe headroom
+	assert analysis.chronic_surplus + analysis.safe_elastic_slack <= Decimal("70.00")
+
+
+def test_layer2_pacing_burn_rate_and_implicit_tier_respects_user_override() -> None:
+	burn_day10, proj_over = compute_burn_rate_metrics(
+		spent=Decimal("400.00"),
+		effective_limit=Decimal("500.00"),
+		projected_eom=Decimal("1200.00"),
+		today=date(2026, 11, 10),
+		month_start=date(2026, 11, 1),
+		month_end=date(2026, 12, 1),
+	)
+	assert burn_day10 == Decimal("2.40")
+	assert proj_over == Decimal("700.00")
+	assert is_projected_overage_actionable(
+		deficit=Decimal("0.00"),
+		spent=Decimal("400.00"),
+		effective_limit=Decimal("500.00"),
+		projected_overage=proj_over,
+		today=date(2026, 11, 10),
+		month_start=date(2026, 11, 1),
+		month_end=date(2026, 12, 1),
+	) is True
+	# Day 3 should not trigger projected-overage alert
+	assert is_projected_overage_actionable(
+		deficit=Decimal("0.00"),
+		spent=Decimal("400.00"),
+		effective_limit=Decimal("500.00"),
+		projected_overage=proj_over,
+		today=date(2026, 11, 3),
+		month_start=date(2026, 11, 1),
+		month_end=date(2026, 12, 1),
+	) is False
+
+	# Implicit tier never overrides explicit user setting
+	flex_user, src_user = maybe_apply_implicit_tier(
+		current_flexibility="elastic",
+		flexibility_source="user",
+		plaid_code="PERSONAL_CARE",
+		completed_months=4,
+		elasticity_score=Decimal("0.05"),
+		surplus_frequency=Decimal("0.00"),
+	)
+	assert (flex_user, src_user) == ("elastic", "user")
+
+	flex_imp, src_imp = maybe_apply_implicit_tier(
+		current_flexibility="elastic",
+		flexibility_source="default",
+		plaid_code="PERSONAL_CARE",
+		completed_months=4,
+		elasticity_score=Decimal("0.05"),
+		surplus_frequency=Decimal("0.00"),
+	)
+	assert (flex_imp, src_imp) == ("protected", "implicit")
+
+	profiles = compute_behavioral_profiles(
+		{
+			1: {
+				date(2026, 7, 1): Decimal("100.00"),
+				date(2026, 8, 1): Decimal("100.00"),
+				date(2026, 9, 1): Decimal("100.00"),
+			},
+			2: {
+				date(2026, 7, 1): Decimal("350.00"),
+				date(2026, 8, 1): Decimal("120.00"),
+				date(2026, 9, 1): Decimal("280.00"),
+			},
+		},
+		{1: (0, Decimal("100.00")), 2: (0, Decimal("400.00"))},
+		recurring_ratio_by_cat={1: Decimal("1.00")},
+	)
+	assert profiles[1].elasticity_score < profiles[2].elasticity_score
+	assert profiles[2].avg_eom_surplus == Decimal("150.00")

@@ -25,12 +25,14 @@ async def manage_healing_proposal(
   proposal_id: int,
   action: Literal["apply", "dismiss", "revert"],
   custom_transfers: list[CustomTransferSplit] | None = None,
+  reason: str | None = None,
 ) -> HealingProposalRecord:
   """Apply (optionally with custom donor splits), dismiss, or revert a healing proposal.
 
   Rules:
     - Confirm the exact category transfers and dollar amounts with the user before calling `apply` or `revert`.
     - For `custom_transfers`, use `from_category_name=None` (or `'Unallocated Budget'`) to pull from unallocated monthly budget, or a top-level category name.
+    - Pass `reason` when dismissing or reverting so Milo remembers why the user rejected a donor.
   """
   if proposal_id <= 0:
     raise ModelRetry("proposal_id must be a positive integer.")
@@ -64,15 +66,19 @@ async def manage_healing_proposal(
     )
 
   if action == "dismiss":
+    body = {"reason": reason.strip()} if reason and reason.strip() else None
     return await ctx.deps.api.post(
       f"/budgets/healing/proposals/{proposal_id}/dismiss",
       _HEALING_PROPOSAL_ADAPTER,
+      json=body,
     )
 
   if action == "revert":
+    body = {"reason": reason.strip()} if reason and reason.strip() else None
     return await ctx.deps.api.post(
       f"/budgets/healing/proposals/{proposal_id}/revert",
       _HEALING_PROPOSAL_ADAPTER,
+      json=body,
     )
 
   raise ModelRetry("Invalid action. Use 'apply', 'dismiss', or 'revert'.")

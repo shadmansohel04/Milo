@@ -50,8 +50,14 @@ async def post_expense(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Category not found",
 		)
-	if expense.amount > 0 and expense.categoryid is not None:
-		schedule_healing_for_user(background_tasks, db, current_user.userid)
+	if expense.categoryid is not None and expense.amount != 0:
+		schedule_healing_for_user(
+			background_tasks,
+			db,
+			current_user.userid,
+			trigger_source="manual_expense",
+			idempotency_key=f"manual_create:{expense.expenseid}",
+		)
 	return ExpenseResponse.model_validate(expense)
 
 

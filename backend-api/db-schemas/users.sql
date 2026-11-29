@@ -6,6 +6,9 @@ CREATE TABLE users (
     email VARCHAR(320) NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
     monthly_budget NUMERIC(12, 2),
+    auto_heal_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    auto_heal_max_amount NUMERIC(12, 2) NOT NULL DEFAULT 50.00 CHECK (auto_heal_max_amount >= 0),
+    timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

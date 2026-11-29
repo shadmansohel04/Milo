@@ -29,6 +29,62 @@ class ApplyProposalRequest(BaseModel):
 	transfers: list[CustomTransferInput] | None = None
 
 
+class DismissProposalRequest(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	reason: str | None = Field(default=None, max_length=500)
+
+
+class HealingPreferenceCreate(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	note: str = Field(min_length=1, max_length=500)
+	preferred_categoryid: int | None = Field(default=None, gt=0)
+	avoid_categoryid: int | None = Field(default=None, gt=0)
+
+
+class HealingPreferenceResponse(BaseModel):
+	preference_summary: str
+	donor_avoid_ids: list[int] = Field(default_factory=list)
+	donor_prefer_ids: list[int] = Field(default_factory=list)
+	feedback_count: int = 0
+	auto_heal_enabled: bool = True
+	auto_heal_max_amount: float = 50.0
+	timezone: str = "UTC"
+
+
+class HealingSettingsUpdate(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	auto_heal_enabled: bool | None = None
+	auto_heal_max_amount: Decimal | None = Field(
+		default=None, ge=0, max_digits=12, decimal_places=2
+	)
+	timezone: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class RecurringCommitmentResponse(BaseModel):
+	id: int
+	categoryid: int
+	merchant_key: str
+	display_name: str
+	expected_amount: float
+	cadence: str
+	expected_day_of_month: int | None = None
+	last_charged_on: date
+	next_expected_on: date
+	confidence: float
+	is_active: bool
+	user_locked: bool
+
+
+class RecurringCommitmentUpdate(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	is_active: bool | None = None
+	user_locked: bool | None = None
+
+
 class ActionableCutHint(BaseModel):
 	categoryid: int
 	category_name: str
@@ -52,6 +108,10 @@ class HealingProposalResponse(BaseModel):
 	covered_amount: float
 	shortfall_amount: float
 	shock_type: str
+	trigger_kind: str = "actual_overage"
+	execution_mode: str = "propose_trade_off"
+	decision_source: str = "deterministic_fallback"
+	llm_confidence: float | None = None
 	coaching_text: str
 	trigger_merchants: list[str] = Field(default_factory=list)
 	actionable_cuts: list[ActionableCutHint] = Field(default_factory=list)

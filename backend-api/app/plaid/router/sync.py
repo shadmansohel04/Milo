@@ -25,5 +25,14 @@ async def post_item_sync(
     + summary.transactions_updated
     + summary.transactions_removed
   ) > 0:
-    schedule_healing_for_user(background_tasks, db, current_user.userid)
+    cursor_key = f"plaid_sync:{item_id}:{summary._sync_cursor}" if summary._sync_cursor else None
+    schedule_healing_for_user(
+      background_tasks,
+      db,
+      current_user.userid,
+      trigger_source="plaid_sync",
+      idempotency_key=cursor_key,
+      trigger_transaction_ids=summary._affected_transaction_ids,
+      allow_auto_heal=not summary._is_initial_sync,
+    )
   return summary

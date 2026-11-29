@@ -60,7 +60,20 @@ async def post_public_token_exchange(
       + sync_summary.transactions_updated
       + sync_summary.transactions_removed
     ) > 0:
-      schedule_healing_for_user(background_tasks, db, current_user.userid)
+      cursor_key = (
+        f"plaid_exchange:{item_id}:{sync_summary._sync_cursor}"
+        if sync_summary._sync_cursor
+        else None
+      )
+      schedule_healing_for_user(
+        background_tasks,
+        db,
+        current_user.userid,
+        trigger_source="plaid_exchange",
+        idempotency_key=cursor_key,
+        trigger_transaction_ids=sync_summary._affected_transaction_ids,
+        allow_auto_heal=False,
+      )
   except (
     PlaidAccessTokenDecryptionError,
     PlaidEncryptionConfigurationError,

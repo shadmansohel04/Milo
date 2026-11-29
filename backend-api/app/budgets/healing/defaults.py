@@ -1,7 +1,9 @@
-"""Default category elasticity and discretionary sub-classification rules."""
+"""Default category elasticity, timezone, and discretionary sub-classification rules."""
 
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 FlexibilityLevel = Literal["protected", "semi_flexible", "elastic"]
 
@@ -15,6 +17,7 @@ PROTECTED_PLAID_CODES: frozenset[str] = frozenset(
 		"LOAN_PAYMENTS",
 		"MEDICAL",
 		"BANK_FEES",
+		"GOVERNMENT_AND_NON_PROFIT",
 	}
 )
 
@@ -23,7 +26,6 @@ SEMI_FLEXIBLE_PLAID_CODES: frozenset[str] = frozenset(
 		"TRANSPORTATION",
 		"GENERAL_SERVICES",
 		"HOME_IMPROVEMENT",
-		"GOVERNMENT_AND_NON_PROFIT",
 	}
 )
 
@@ -36,6 +38,42 @@ ELASTIC_PLAID_CODES: frozenset[str] = frozenset(
 		"PERSONAL_CARE",
 	}
 )
+
+NON_BUDGETABLE_PLAID_CODES: frozenset[str] = frozenset(
+	{
+		"INCOME",
+		"TRANSFER_IN",
+		"TRANSFER_OUT",
+	}
+)
+
+# Common fallback offsets when OS tzdata is unavailable (e.g., minimal Windows Python).
+_COMMON_TZ_STANDARD_OFFSETS: dict[str, int] = {
+	"UTC": 0,
+	"America/New_York": -5,
+	"US/Eastern": -5,
+	"America/Chicago": -6,
+	"US/Central": -6,
+	"America/Denver": -7,
+	"US/Mountain": -7,
+	"America/Los_Angeles": -8,
+	"US/Pacific": -8,
+	"America/Phoenix": -7,
+}
+
+
+def user_local_date(tz_name: str | None = None) -> date:
+	"""Resolve today's calendar date in the user's IANA timezone with safe UTC fallback."""
+	cleaned = (tz_name or "").strip()
+	if not cleaned:
+		return datetime.now(timezone.utc).date()
+	try:
+		return datetime.now(ZoneInfo(cleaned)).date()
+	except (ZoneInfoNotFoundError, ValueError, KeyError):
+		if cleaned in _COMMON_TZ_STANDARD_OFFSETS:
+			tz = timezone(timedelta(hours=_COMMON_TZ_STANDARD_OFFSETS[cleaned]))
+			return datetime.now(tz).date()
+		return datetime.now(timezone.utc).date()
 
 # Minimum daily buffer preserved per category type when trimming elastic budgets.
 MIN_DAILY_BUFFER_BY_PLAID: dict[str, Decimal] = {
@@ -79,7 +117,7 @@ DISCRETIONARY_DETAILED_LABELS: dict[str, str] = {
 
 def default_flexibility_for_plaid_code(plaid_code: str | None) -> FlexibilityLevel:
 	"""Return the default flexibility tier for a category's Plaid primary code."""
-	if plaid_code in PROTECTED_PLAID_CODES:
+	if plaid_code in PROTECTED_PLAID_CODES or plaid_code in NON_BUDGETABLE_PLAID_CODES:
 		return "protected"
 	if plaid_code in SEMI_FLEXIBLE_PLAID_CODES:
 		return "semi_flexible"

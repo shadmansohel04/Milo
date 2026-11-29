@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyHealingProposal,
+  dismissHealingProposal,
   getBudgetsSummary,
+  getHealingPreferences,
   getHealingProposals,
   revertHealingProposal,
+  saveHealingPreference,
   subscribeToBudgetUpdates,
   updateBudgetRules,
+  updateHealingSettings,
 } from '../budgets-api';
 
 vi.hoisted(() => {
@@ -187,5 +191,93 @@ describe('budgets-api self-healing & backwards-compatible schemas', () => {
     } finally {
       unsub();
     }
+  });
+
+  it('parses v2 healing fields and handles preferences/settings/dismiss reason', async () => {
+    const prefPayload = {
+      preference_summary: 'Avoid Travel.',
+      donor_avoid_ids: [16],
+      donor_prefer_ids: [4],
+      feedback_count: 2,
+      auto_heal_enabled: true,
+      auto_heal_max_amount: 50,
+      timezone: 'America/New_York',
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            month: '2026-11-01',
+            proposals: [],
+            applied_proposals: [
+              {
+                id: 9,
+                month: '2026-11-01',
+                target_categoryid: 3,
+                target_category_name: 'Food And Drink',
+                status: 'applied',
+                deficit_snapshot: 35,
+                covered_amount: 35,
+                shortfall_amount: 0,
+                shock_type: 'gradual_creep',
+                trigger_kind: 'actual_overage',
+                execution_mode: 'auto_heal',
+                decision_source: 'llm',
+                llm_confidence: 0.91,
+                coaching_text: 'Shifted $35 from Entertainment.',
+                transfers: [],
+                created_at: '2026-11-19T12:00:00Z',
+                applied_at: '2026-11-19T12:00:00Z',
+              },
+            ],
+            baseline_recommendations: [],
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(prefPayload), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(prefPayload), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ...prefPayload, auto_heal_enabled: false }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 12,
+            month: '2026-11-01',
+            target_categoryid: 3,
+            target_category_name: 'Food And Drink',
+            status: 'dismissed',
+            deficit_snapshot: 40,
+            covered_amount: 40,
+            shortfall_amount: 0,
+            shock_type: 'gradual_creep',
+            coaching_text: 'test',
+            transfers: [],
+            created_at: '2026-11-19T12:00:00Z',
+          }),
+          { status: 200 },
+        ),
+      );
+
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const overview = await getHealingProposals();
+    expect(overview.applied_proposals[0].execution_mode).toBe('auto_heal');
+    expect(overview.applied_proposals[0].decision_source).toBe('llm');
+
+    const prefs = await getHealingPreferences();
+    expect(prefs.donor_avoid_ids).toEqual([16]);
+
+    const saved = await saveHealingPreference({ note: 'Avoid Travel', avoid_categoryid: 16 });
+    expect(saved.preference_summary).toBe('Avoid Travel.');
+
+    const updatedSettings = await updateHealingSettings({ auto_heal_enabled: false });
+    expect(updatedSettings.auto_heal_enabled).toBe(false);
+
+    const dismissed = await dismissHealingProposal(12, 'Keep Travel untouched');
+    expect(dismissed.status).toBe('dismissed');
   });
 });

@@ -20,6 +20,9 @@ class Settings(BaseSettings):
   agent_service_url: str
   agent_service_ws_url: str | None = None
   gemini_api_key: str | None = None
+  gemini_healing_model: str = "gemini-3.8-flash"
+  gemini_healing_fallback_model: str = "gemini-3.6-flash"
+  gemini_healing_timeout_seconds: float = 8.0
 
 
 settings = Settings()

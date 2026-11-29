@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.budgets.healing.defaults import user_local_date
 from app.budgets.service.spend import (
 	_fetch_budgets,
 	_fetch_subcategories_spend,
@@ -32,7 +33,10 @@ def _to_item(row: Mapping[str, Any]) -> dict[str, Any]:
 		"baseline_limit": float(baseline),
 		"adjustment": float(adjustment),
 		"flexibility": row.get("flexibility", "elastic"),
+		"flexibility_source": row.get("flexibility_source", "default"),
 		"min_floor": float(min_floor) if min_floor is not None else None,
+		"committed_upcoming": float(row.get("committed_upcoming", 0.0)),
+		"burn_rate_index": float(row.get("burn_rate_index", 0.0)),
 		"spent": float(spent),
 		"remaining": float(amount - spent),
 	}
@@ -60,7 +64,10 @@ def _build_groups(
 			"baseline_limit": baseline if row["budgetid"] is not None else None,
 			"adjustment": adjustment,
 			"flexibility": row.get("flexibility", "elastic"),
+			"flexibility_source": row.get("flexibility_source", "default"),
 			"min_floor": min_floor,
+			"committed_upcoming": row.get("committed_upcoming", Decimal(0)),
+			"burn_rate_index": row.get("burn_rate_index", Decimal(0)),
 			"children": subcategories.get(cid, []),
 		})
 	return sorted(groups, key=lambda g: g["name"])
@@ -77,6 +84,8 @@ def _group_out(group: dict[str, Any]) -> dict[str, Any]:
 		"baseline_limit": float(baseline) if baseline is not None else None,
 		"adjustment": float(group.get("adjustment", Decimal(0))),
 		"min_floor": float(min_floor) if min_floor is not None else None,
+		"committed_upcoming": float(group.get("committed_upcoming", Decimal(0))),
+		"burn_rate_index": float(group.get("burn_rate_index", Decimal(0))),
 		"children": [
 			{**c, "spent": float(c["spent"]), "limit": float(c["limit"])}
 			for c in group["children"]
@@ -105,10 +114,15 @@ async def get_budget(
 
 
 async def list_budgets(
-	db: AsyncSession, user_id: int, month: date | None = None
+	db: AsyncSession,
+	user_id: int,
+	month: date | None = None,
+	*,
+	user_timezone: str | None = None,
 ) -> dict[str, Any]:
 	"""Summarize monthly category budgets, spending, and uncategorized expenses."""
-	start, end = _month_bounds(month)
+	today = user_local_date(user_timezone) if user_timezone else date.today()
+	start, end = _month_bounds(month or today)
 	rows = await _fetch_budgets(db, user_id, start, end)
 
 	parent_ids = {r["categoryid"] for r in rows}
@@ -121,10 +135,11 @@ async def list_budgets(
 	actual_total_spent = await db.scalar(
 		select(func.coalesce(func.sum(spend.c.amount), 0)).select_from(spend)
 	)
-	total_spent = Decimal(actual_total_spent or 0)
+	total_spent = max(Decimal(0), Decimal(actual_total_spent or 0))
 
 	uncategorized = await _uncategorized_spent(db, user_id, start, end)
 	grouped_spent = sum((g["spent"] for g in groups), Decimal(0))
+	total_spent = max(total_spent, grouped_spent + uncategorized)
 	effective_uncategorized = max(uncategorized, total_spent - grouped_spent)
 
 	user_overall = await db.scalar(
@@ -133,8 +148,16 @@ async def list_budgets(
 	allocated_budget = sum((g["limit"] for g in groups), Decimal(0))
 	effective_overall = max(user_overall or Decimal(0), allocated_budget)
 
-	today = date.today()
 	days_remaining = (end - today).days if start <= today < end else 0
+
+	# Enrich groups with live committed recurring bill locks & burn rate when DB-backed.
+	if isinstance(db, AsyncSession) and groups:
+		try:
+			from app.budgets.healing.profiler import enrich_budget_groups_with_pacing
+
+			await enrich_budget_groups_with_pacing(db, user_id, start, end, today, groups)
+		except Exception:
+			pass
 
 	return {
 		"month": start,

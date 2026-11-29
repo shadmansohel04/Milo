@@ -347,6 +347,8 @@ class TestLedgerAPIClientAndTools(unittest.IsolatedAsyncioTestCase):
         "lookup_healing_proposals",
         "manage_budget",
         "manage_healing_proposal",
+        "save_healing_preference",
+        "update_budget_rule",
         "create_category",
         "log_expense",
         "update_expense",

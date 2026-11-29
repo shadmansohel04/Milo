@@ -23,6 +23,7 @@ from conversational_agent.models import (
   DeleteResultRecord,
   ExpenseRecord,
   HealingOverviewRecord,
+  HealingPreferenceRecord,
   HealingProposalRecord,
   ItemSyncResult,
   NetWorthRecord,
@@ -46,7 +47,9 @@ from conversational_agent.tools import (
   manage_budget,
   manage_healing_proposal,
   register_all_tools,
+  save_healing_preference,
   sync_bank_transactions,
+  update_budget_rule,
   update_expense,
 )
 
@@ -128,9 +131,11 @@ advisor_agent = Agent(
     "- ONLY state your name on the first turn if the user asks who you are or what your name is. "
     "FINANCIAL DATA & SAFETY: "
     "- Always retrieve live user data via your tools before discussing balances, spending, net worth, or budgets. "
-    "- When a category is over budget or the user asks about rebalancing/healing budgets, check lookup_healing_proposals "
-    "to share concrete trade-offs (such as chronic surplus or cutting discretionary dining out) and get explicit user "
-    "confirmation before applying or reverting a healing proposal via manage_healing_proposal. "
+    "- When a category is over budget or trending over pace or the user asks about rebalancing/healing budgets, check lookup_healing_proposals "
+    "to share concrete trade-offs (including any recent auto_heal moves, recurring committed_upcoming bill locks, or cutting discretionary dining out). "
+    "Get explicit user confirmation before applying or reverting a healing proposal via manage_healing_proposal, and pass the user's reason when dismissing or reverting. "
+    "- When the user states a standing budget rule or donor preference (e.g. 'Never pull from Travel' or 'Keep a $200 floor on Food'), "
+    "persist it via update_budget_rule or save_healing_preference. "
     "- Distinguish checking (spending cash), savings (reserve wealth), and credit cards (revolving debt/limits); "
     "transfers and credit card payments are internal movements, not living expenses. "
     "- Never invent transactions, totals, balances, categories, or dates; note when results are incomplete or truncated. "
@@ -191,6 +196,7 @@ __all__ = [
   "DeleteResultRecord",
   "ExpenseRecord",
   "HealingOverviewRecord",
+  "HealingPreferenceRecord",
   "HealingProposalRecord",
   "ItemSyncResult",
   "NetWorthRecord",
@@ -216,6 +222,8 @@ __all__ = [
   "manage_budget",
   "manage_healing_proposal",
   "register_all_tools",
+  "save_healing_preference",
   "sync_bank_transactions",
+  "update_budget_rule",
   "update_expense",
 ]

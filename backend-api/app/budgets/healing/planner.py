@@ -53,6 +53,10 @@ class PlannedHeal:
 	transfers: list[PlannedTransfer] = field(default_factory=list)
 	actionable_cuts: list[PlannedActionableCut] = field(default_factory=list)
 	metadata: dict[str, Any] = field(default_factory=dict)
+	trigger_kind: str = "actual_overage"
+	execution_mode: str = "propose_trade_off"
+	decision_source: str = "deterministic_fallback"
+	llm_confidence: Decimal | None = None
 
 	@property
 	def unallocated_used(self) -> Decimal:
@@ -62,6 +66,50 @@ class PlannedHeal:
 		)
 
 
+def compute_actionable_cuts(
+	transfers: list[PlannedTransfer],
+	donor_by_id: dict[int, CategoryAnalysis],
+	days_remaining: int,
+) -> list[PlannedActionableCut]:
+	"""Build daily allowance & skip hints for discretionary cuts."""
+	effective_days = max(1, days_remaining)
+	actionable_cuts: list[PlannedActionableCut] = []
+	for tr in transfers:
+		if tr.strategy != "discretionary_cut" or tr.from_categoryid is None:
+			continue
+		donor = donor_by_id.get(tr.from_categoryid)
+		if donor is None:
+			continue
+		old_daily = _q2(donor.remaining_raw / Decimal(effective_days))
+		new_rem = max(Decimal("0.00"), donor.remaining_raw - tr.amount)
+		new_daily = _q2(new_rem / Decimal(effective_days))
+		skips: int | None = None
+		if donor.avg_discretionary_ticket and donor.avg_discretionary_ticket > 0:
+			skips = max(
+				1,
+				int(
+					(tr.amount / donor.avg_discretionary_ticket).to_integral_value(
+						rounding=ROUND_HALF_UP
+					)
+				),
+			)
+
+		actionable_cuts.append(
+			PlannedActionableCut(
+				categoryid=donor.state.categoryid,
+				category_name=donor.state.name,
+				cut_amount=tr.amount,
+				old_daily_allowance=old_daily,
+				new_daily_allowance=new_daily,
+				discretionary_label=donor.discretionary_label,
+				avg_discretionary_ticket=donor.avg_discretionary_ticket,
+				suggested_skips=skips,
+				essential_spend=donor.essential_spend_mtd,
+			)
+		)
+	return actionable_cuts
+
+
 def build_healing_plan(
 	target: CategoryAnalysis,
 	donors: list[CategoryAnalysis],
@@ -69,11 +117,28 @@ def build_healing_plan(
 	available_chronic: dict[int, Decimal],
 	available_elastic: dict[int, Decimal],
 	days_remaining: int,
+	*,
+	target_amount_override: Decimal | None = None,
+	trigger_kind: str = "actual_overage",
+	donor_prefer_ids: set[int] | None = None,
+	donor_avoid_ids: set[int] | None = None,
 ) -> PlannedHeal:
 	"""Solve a category deficit using the 4-tier donor waterfall and update mutable pools."""
-	needed = _q2(target.deficit)
+	snapshot_need = _q2(
+		target_amount_override if target_amount_override is not None else target.deficit
+	)
+	needed = snapshot_need
 	transfers: list[PlannedTransfer] = []
 	donor_by_id = {d.state.categoryid: d for d in donors}
+	prefer_ids = donor_prefer_ids or set()
+	avoid_ids = donor_avoid_ids or set()
+
+	def _pref_rank(cid: int) -> int:
+		if cid in prefer_ids:
+			return 2
+		if cid in avoid_ids:
+			return 0
+		return 1
 
 	# Tier 1: Tap unallocated monthly budget first.
 	if needed > 0 and available_unallocated > 0:
@@ -93,7 +158,7 @@ def build_healing_plan(
 				)
 			)
 
-	# Tier 2: Sweep verified chronic under-spenders.
+	# Tier 2: Sweep verified chronic under-spenders (respecting preference weights).
 	if needed > 0:
 		chronic_candidates = [
 			d
@@ -102,7 +167,11 @@ def build_healing_plan(
 			and available_chronic.get(d.state.categoryid, Decimal("0")) > 0
 		]
 		chronic_candidates.sort(
-			key=lambda d: available_chronic[d.state.categoryid], reverse=True
+			key=lambda d: (
+				_pref_rank(d.state.categoryid),
+				available_chronic[d.state.categoryid],
+			),
+			reverse=True,
 		)
 		for donor in chronic_candidates:
 			if needed <= 0:
@@ -135,6 +204,7 @@ def build_healing_plan(
 		]
 		elastic_candidates.sort(
 			key=lambda d: (
+				_pref_rank(d.state.categoryid),
 				available_elastic[d.state.categoryid] / max(Decimal("1"), d.remaining_raw),
 				available_elastic[d.state.categoryid],
 			),
@@ -186,37 +256,14 @@ def build_healing_plan(
 			)
 
 	covered = _q2(sum((t.amount for t in transfers), Decimal("0.00")))
-	shortfall = _q2(max(Decimal("0.00"), target.deficit - covered))
+	shortfall = _q2(max(Decimal("0.00"), snapshot_need - covered))
 
-	effective_days = max(1, days_remaining)
-	actionable_cuts: list[PlannedActionableCut] = []
-	for tr in transfers:
-		if tr.strategy != "discretionary_cut" or tr.from_categoryid is None:
-			continue
-		donor = donor_by_id[tr.from_categoryid]
-		old_daily = _q2(donor.remaining_raw / Decimal(effective_days))
-		new_rem = max(Decimal("0.00"), donor.remaining_raw - tr.amount)
-		new_daily = _q2(new_rem / Decimal(effective_days))
-		skips: int | None = None
-		if donor.avg_discretionary_ticket and donor.avg_discretionary_ticket > 0:
-			skips = max(1, int((tr.amount / donor.avg_discretionary_ticket).to_integral_value(rounding=ROUND_HALF_UP)))
-
-		actionable_cuts.append(
-			PlannedActionableCut(
-				categoryid=donor.state.categoryid,
-				category_name=donor.state.name,
-				cut_amount=tr.amount,
-				old_daily_allowance=old_daily,
-				new_daily_allowance=new_daily,
-				discretionary_label=donor.discretionary_label,
-				avg_discretionary_ticket=donor.avg_discretionary_ticket,
-				suggested_skips=skips,
-				essential_spend=donor.essential_spend_mtd,
-			)
-		)
+	actionable_cuts = compute_actionable_cuts(transfers, donor_by_id, days_remaining)
 
 	coaching_text = _compose_coaching_text(
 		target=target,
+		target_amount=snapshot_need,
+		trigger_kind=trigger_kind,
 		transfers=transfers,
 		actionable_cuts=actionable_cuts,
 		shortfall=shortfall,
@@ -248,7 +295,7 @@ def build_healing_plan(
 	return PlannedHeal(
 		target_categoryid=target.state.categoryid,
 		target_category_userid=target.state.category_userid,
-		deficit_snapshot=target.deficit,
+		deficit_snapshot=snapshot_need,
 		covered_amount=covered,
 		shortfall_amount=shortfall,
 		shock_type=target.shock_type,
@@ -256,6 +303,9 @@ def build_healing_plan(
 		transfers=transfers,
 		actionable_cuts=actionable_cuts,
 		metadata=metadata,
+		trigger_kind=trigger_kind,
+		execution_mode="propose_trade_off",
+		decision_source="deterministic_fallback",
 	)
 
 
@@ -265,7 +315,11 @@ def _compose_coaching_text(
 	actionable_cuts: list[PlannedActionableCut],
 	shortfall: Decimal,
 	days_remaining: int,
+	*,
+	target_amount: Decimal | None = None,
+	trigger_kind: str = "actual_overage",
 ) -> str:
+	amt = target_amount if target_amount is not None else target.deficit
 	merchant_prefix = ""
 	if target.trigger_merchants:
 		joined = " & ".join(target.trigger_merchants)
@@ -274,9 +328,13 @@ def _compose_coaching_text(
 		else:
 			merchant_prefix = f"Steady spending ({joined}) pushed "
 
-	opener = (
-		f"{merchant_prefix}{target.state.name} {_money(target.deficit)} over budget."
-	)
+	if trigger_kind == "projected_overage":
+		opener = (
+			f"At your current pace ({target.burn_rate_index}x), {target.state.name} "
+			f"is projected to finish {_money(amt)} over budget."
+		)
+	else:
+		opener = f"{merchant_prefix}{target.state.name} {_money(amt)} over budget."
 	if not transfers:
 		return (
 			f"{opener} Other categories don't have safe room to absorb this without "

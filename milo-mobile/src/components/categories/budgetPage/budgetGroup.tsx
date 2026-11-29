@@ -115,12 +115,21 @@ export default function BudgetGroup({ group, onEditBudget, onAddBudget }: Props)
                 {group.name}
               </Text>
               {(group.adjustment !== undefined && group.adjustment !== 0) ||
-              group.flexibility === 'protected' ? (
+              group.flexibility === 'protected' ||
+              (group.committed_upcoming !== undefined && group.committed_upcoming > 0) ? (
                 <View style={styles.metaBadgeRow}>
                   {group.flexibility === 'protected' && (
                     <View style={styles.protectedPill}>
                       <MaterialIcons name="lock-outline" size={11} color={colors.outline} />
                       <Text style={styles.protectedPillText}>Protected</Text>
+                    </View>
+                  )}
+                  {group.committed_upcoming !== undefined && group.committed_upcoming > 0 && (
+                    <View style={styles.protectedPill}>
+                      <MaterialIcons name="event-repeat" size={11} color={colors.outline} />
+                      <Text style={styles.protectedPillText}>
+                        {formatMoney(group.committed_upcoming)} bills locked
+                      </Text>
                     </View>
                   )}
                   {group.adjustment !== undefined && group.adjustment !== 0 && (

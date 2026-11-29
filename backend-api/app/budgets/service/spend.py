@@ -25,35 +25,72 @@ def _month_bounds(month: date | None) -> tuple[date, date]:
 
 
 def _spend_subquery(user_id: int, start: date, end: date) -> Subquery:
-	"""All of the user's expense transaction amounts in [start, end)."""
-	manual = select(
-		Expense.categoryid.label("categoryid"),
-		Expense.category_userid.label("category_userid"),
-		Expense.amount.label("amount"),
-	).where(
-		Expense.userid == user_id,
-		Expense.amount > 0,
-		Expense.spent_on >= start,
-		Expense.spent_on < end,
+	"""All spending (and non-income category refunds) in [start, end)."""
+	manual_cat = aliased(Category)
+	manual = (
+		select(
+			Expense.categoryid.label("categoryid"),
+			Expense.category_userid.label("category_userid"),
+			Expense.amount.label("amount"),
+		)
+		.select_from(Expense)
+		.outerjoin(
+			manual_cat,
+			and_(
+				manual_cat.categoryid == Expense.categoryid,
+				manual_cat.userid == Expense.category_userid,
+			),
+		)
+		.where(
+			Expense.userid == user_id,
+			Expense.spent_on >= start,
+			Expense.spent_on < end,
+			# Uncategorized negative manual entries represent cash income/paychecks;
+			# categorized negative entries in spend categories represent refunds.
+			or_(
+				Expense.amount > 0,
+				and_(
+					Expense.categoryid.is_not(None),
+					func.coalesce(manual_cat.plaid_code, "").notin_(
+						("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+					),
+				),
+			),
+		)
 	)
 
 	# Pending rows are skipped because they re-post as new rows.
+	eff_cid = plaid_effective_categoryid()
+	plaid_cat = aliased(Category)
 	plaid = (
 		select(
-			plaid_effective_categoryid().label("categoryid"),
+			eff_cid.label("categoryid"),
 			func.coalesce(PlaidTransaction.category_userid, 0).label(
 				"category_userid"
 			),
 			PlaidTransaction.amount.label("amount"),
 		)
+		.select_from(PlaidTransaction)
 		.join(PlaidItem, PlaidTransaction.plaid_item_id == PlaidItem.id)
+		.outerjoin(
+			plaid_cat,
+			and_(
+				plaid_cat.categoryid == eff_cid,
+				plaid_cat.userid == func.coalesce(PlaidTransaction.category_userid, 0),
+			),
+		)
 		.where(
 			PlaidItem.user_id == user_id,
 			PlaidTransaction.pending.is_(False),
 			PlaidTransaction.hidden.is_(False),
 			PlaidTransaction.is_transfer.is_(False),
-			PlaidTransaction.amount > 0,
-			PlaidTransaction.plaid_category_primary.is_distinct_from("INCOME"),
+			PlaidTransaction.amount != 0,
+			func.coalesce(PlaidTransaction.plaid_category_primary, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
+			func.coalesce(plaid_cat.plaid_code, "").notin_(
+				("INCOME", "TRANSFER_IN", "TRANSFER_OUT")
+			),
 			PlaidTransaction.transaction_date >= start,
 			PlaidTransaction.transaction_date < end,
 		)
@@ -144,11 +181,12 @@ async def _fetch_budgets(
 			baseline_expr.label("baseline_limit"),
 			adjustment_expr.label("adjustment"),
 			func.coalesce(Budget.flexibility, "elastic").label("flexibility"),
+			func.coalesce(Budget.flexibility_source, "default").label("flexibility_source"),
 			Budget.min_floor,
 			Category.parent_categoryid,
 			Category.name,
 			Category.icon,
-			func.coalesce(func.sum(spend.c.amount), 0).label("spent"),
+			func.greatest(Decimal(0), func.coalesce(func.sum(spend.c.amount), 0)).label("spent"),
 		)
 		.select_from(Category)
 		.outerjoin(
@@ -194,6 +232,7 @@ async def _fetch_budgets(
 			Category.plaid_code,
 			Budget.amount,
 			Budget.flexibility,
+			Budget.flexibility_source,
 			Budget.min_floor,
 			adjustments.c.adjustment,
 			Category.parent_categoryid,
@@ -208,7 +247,7 @@ async def _fetch_budgets(
 		statement = statement.having(
 			or_(
 				Budget.budgetid.is_not(None),
-				func.coalesce(func.sum(spend.c.amount), 0) > 0,
+				func.greatest(Decimal(0), func.coalesce(func.sum(spend.c.amount), 0)) > 0,
 			)
 		)
 
@@ -219,14 +258,14 @@ async def _fetch_budgets(
 async def _uncategorized_spent(
 	db: AsyncSession, user_id: int, start: date, end: date
 ) -> Decimal:
-	"""Signed transaction amounts with no effective category in [start, end)."""
+	"""Signed transaction amounts with no effective category in [start, end), floored at 0."""
 	spend = _spend_subquery(user_id, start, end)
 	total = await db.scalar(
 		select(func.coalesce(func.sum(spend.c.amount), 0)).where(
 			spend.c.categoryid.is_(None)
 		)
 	)
-	return Decimal(total or 0)
+	return max(Decimal("0.00"), Decimal(total or 0))
 
 
 async def _fetch_subcategories_spend(
@@ -247,7 +286,7 @@ async def _fetch_subcategories_spend(
 			Category.parent_categoryid,
 			Category.name,
 			Category.icon,
-			func.coalesce(func.sum(spend.c.amount), 0).label("spent"),
+			func.greatest(Decimal(0), func.coalesce(func.sum(spend.c.amount), 0)).label("spent"),
 		)
 		.select_from(Category)
 		.outerjoin(

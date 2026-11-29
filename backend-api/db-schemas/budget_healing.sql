@@ -11,8 +11,8 @@ ALTER TABLE budgets
 
 UPDATE budgets AS b
 SET flexibility = CASE
-  WHEN c.plaid_code IN ('RENT_AND_UTILITIES', 'LOAN_PAYMENTS', 'MEDICAL', 'BANK_FEES') THEN 'protected'
-  WHEN c.plaid_code IN ('TRANSPORTATION', 'GENERAL_SERVICES', 'HOME_IMPROVEMENT', 'GOVERNMENT_AND_NON_PROFIT') THEN 'semi_flexible'
+  WHEN c.plaid_code IN ('RENT_AND_UTILITIES', 'LOAN_PAYMENTS', 'MEDICAL', 'BANK_FEES', 'GOVERNMENT_AND_NON_PROFIT') THEN 'protected'
+  WHEN c.plaid_code IN ('TRANSPORTATION', 'GENERAL_SERVICES', 'HOME_IMPROVEMENT') THEN 'semi_flexible'
   ELSE 'elastic'
 END
 FROM categories AS c

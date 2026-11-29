@@ -46,7 +46,16 @@ export default function HealingProposalCard({
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const shockLabel =
-    proposal.shock_type === 'lump_sum' ? 'One-off Spike' : 'Pacing Over';
+    proposal.trigger_kind === 'projected_overage'
+      ? 'Pacing Alert'
+      : proposal.shock_type === 'lump_sum'
+        ? 'One-off Spike'
+        : 'Pacing Over';
+
+  const titleText =
+    proposal.trigger_kind === 'projected_overage'
+      ? `Protect ${formatMoney(proposal.covered_amount)} for ${proposal.target_category_name}`
+      : `Cover ${formatMoney(proposal.covered_amount)} for ${proposal.target_category_name}`;
 
   return (
     <View style={styles.card}>
@@ -69,9 +78,7 @@ export default function HealingProposalCard({
         </PressableScale>
       </View>
 
-      <Text style={styles.title}>
-        Cover {formatMoney(proposal.covered_amount)} for {proposal.target_category_name}
-      </Text>
+      <Text style={styles.title}>{titleText}</Text>
 
       <Text style={styles.coachingText}>{proposal.coaching_text}</Text>
 

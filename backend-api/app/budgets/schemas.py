@@ -58,7 +58,10 @@ class BudgetResponse(BaseModel):
 	baseline_limit: float | None = None
 	adjustment: float = 0.0
 	flexibility: str = "elastic"
+	flexibility_source: str = "default"
 	min_floor: float | None = None
+	committed_upcoming: float = 0.0
+	burn_rate_index: float = 0.0
 	spent: float
 	remaining: float  # negative when over budget
 
@@ -82,7 +85,10 @@ class BudgetGroupResponse(BaseModel):
 	baseline_limit: float | None = None
 	adjustment: float = 0.0
 	flexibility: str = "elastic"
+	flexibility_source: str = "default"
 	min_floor: float | None = None
+	committed_upcoming: float = 0.0
+	burn_rate_index: float = 0.0
 	children: list[SubBudgetResponse]
 
 

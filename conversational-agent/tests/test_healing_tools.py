@@ -18,6 +18,8 @@ from conversational_agent.models import AgentDeps, CategoryRecord  # noqa: E402
 from conversational_agent.tools import (  # noqa: E402
   lookup_healing_proposals,
   manage_healing_proposal,
+  save_healing_preference,
+  update_budget_rule,
 )
 from conversational_agent.tools.manage_healing_proposal import (  # noqa: E402
   CustomTransferSplit,
@@ -152,6 +154,102 @@ class HealingToolsTest(unittest.IsolatedAsyncioTestCase):
           action="apply",
           custom_transfers=[CustomTransferSplit(from_category_name="Coffee", amount=25.0)],
         )
+    finally:
+      if ctx.deps.http_client:
+        await ctx.deps.http_client.aclose()
+
+  async def test_update_budget_rule_and_save_healing_preference(self) -> None:
+    calls: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      raw = request.content.decode("utf-8")
+      body = json.loads(raw) if raw else None
+      calls.append((request.method, request.url.path, body))
+      if request.method == "GET" and request.url.path == "/budgets":
+        return httpx.Response(
+          200,
+          json={
+            "month": "2026-11-01",
+            "overall_budget": 2000.0,
+            "allocated_budget": 400.0,
+            "unallocated_budget": 1600.0,
+            "total_budget": 2000.0,
+            "total_spent": 100.0,
+            "total_remaining": 1900.0,
+            "uncategorized_spent": 0.0,
+            "days_remaining": 10,
+            "groups": [
+              {
+                "id": 2,
+                "budgetid": 15,
+                "name": "Entertainment",
+                "icon": "movie",
+                "spent": 50.0,
+                "limit": 200.0,
+                "children": [],
+              }
+            ],
+          },
+        )
+      if request.method == "PATCH" and request.url.path == "/budgets/15/rules":
+        return httpx.Response(
+          200,
+          json={
+            "budgetid": 15,
+            "categoryid": 2,
+            "parent_categoryid": None,
+            "name": "Entertainment",
+            "icon": "movie",
+            "amount": 200.0,
+            "flexibility": "protected",
+            "flexibility_source": "user",
+            "min_floor": 100.0,
+            "spent": 50.0,
+            "remaining": 150.0,
+          },
+        )
+      if request.method == "POST" and request.url.path == "/budgets/healing/preferences":
+        return httpx.Response(
+          200,
+          json={
+            "preference_summary": "Avoid Entertainment.",
+            "donor_avoid_ids": [2],
+            "donor_prefer_ids": [4],
+            "feedback_count": 1,
+            "auto_heal_enabled": True,
+            "auto_heal_max_amount": 50.0,
+            "timezone": "UTC",
+          },
+        )
+      raise AssertionError(f"Unexpected call {request.method} {request.url.path}")
+
+    ctx = _make_ctx(handler)
+    try:
+      updated = await update_budget_rule(
+        ctx, category_name="Entertainment", flexibility="protected", min_floor=100.0
+      )
+      self.assertEqual(updated.flexibility, "protected")
+      self.assertEqual(updated.flexibility_source, "user")
+
+      pref = await save_healing_preference(
+        ctx,
+        note="Prefer General Merchandise over Entertainment",
+        preferred_category_name="General Merchandise",
+        avoid_category_name="Entertainment",
+      )
+      self.assertEqual(pref.donor_avoid_ids, [2])
+      self.assertEqual(
+        calls[-1],
+        (
+          "POST",
+          "/budgets/healing/preferences",
+          {
+            "note": "Prefer General Merchandise over Entertainment",
+            "preferred_categoryid": 4,
+            "avoid_categoryid": 2,
+          },
+        ),
+      )
     finally:
       if ctx.deps.http_client:
         await ctx.deps.http_client.aclose()

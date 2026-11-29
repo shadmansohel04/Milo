@@ -23,7 +23,10 @@ const BudgetGroupResponseSchema = z.object({
   baseline_limit: z.number().nullable().optional(),
   adjustment: z.number().optional().default(0),
   flexibility: BudgetFlexibilitySchema.optional().default('elastic'),
+  flexibility_source: z.string().optional().default('default'),
   min_floor: z.number().nullable().optional(),
+  committed_upcoming: z.number().optional().default(0),
+  burn_rate_index: z.number().optional().default(0),
   children: z.array(SubBudgetResponseSchema),
 });
 
@@ -54,7 +57,10 @@ export const BudgetResponseSchema = z.object({
   baseline_limit: z.number().nullable().optional(),
   adjustment: z.number().optional().default(0),
   flexibility: BudgetFlexibilitySchema.optional().default('elastic'),
+  flexibility_source: z.string().optional().default('default'),
   min_floor: z.number().nullable().optional(),
+  committed_upcoming: z.number().optional().default(0),
+  burn_rate_index: z.number().optional().default(0),
   spent: z.number(),
   remaining: z.number(),
 });
@@ -93,6 +99,10 @@ export const HealingProposalSchema = z.object({
   covered_amount: z.number(),
   shortfall_amount: z.number(),
   shock_type: z.string(),
+  trigger_kind: z.string().optional().default('actual_overage'),
+  execution_mode: z.string().optional().default('propose_trade_off'),
+  decision_source: z.string().optional().default('deterministic_fallback'),
+  llm_confidence: z.number().nullable().optional(),
   coaching_text: z.string(),
   trigger_merchants: z.array(z.string()).optional().default([]),
   actionable_cuts: z.array(ActionableCutHintSchema).optional().default([]),
@@ -101,6 +111,18 @@ export const HealingProposalSchema = z.object({
   applied_at: z.string().nullable().optional(),
   reverted_at: z.string().nullable().optional(),
 });
+
+export const HealingPreferenceSchema = z.object({
+  preference_summary: z.string().default(''),
+  donor_avoid_ids: z.array(z.number()).default([]),
+  donor_prefer_ids: z.array(z.number()).default([]),
+  feedback_count: z.number().default(0),
+  auto_heal_enabled: z.boolean().default(true),
+  auto_heal_max_amount: z.number().default(50),
+  timezone: z.string().default('UTC'),
+});
+
+export type HealingPreference = z.infer<typeof HealingPreferenceSchema>;
 
 export const BaselineDriftRecommendationSchema = z.object({
   categoryid: z.number(),
@@ -363,22 +385,54 @@ export async function applyHealingProposal(
   return result;
 }
 
-export async function dismissHealingProposal(proposalId: number): Promise<HealingProposal> {
+export async function dismissHealingProposal(
+  proposalId: number,
+  reason?: string,
+): Promise<HealingProposal> {
   const result = await budgetRequest(
     `/budgets/healing/proposals/${proposalId}/dismiss`,
     HealingProposalSchema,
-    { method: 'POST' },
+    { method: 'POST', ...(reason ? { body: { reason } } : {}) },
   );
   notifyBudgetUpdates();
   return result;
 }
 
-export async function revertHealingProposal(proposalId: number): Promise<HealingProposal> {
+export async function revertHealingProposal(
+  proposalId: number,
+  reason?: string,
+): Promise<HealingProposal> {
   const result = await budgetRequest(
     `/budgets/healing/proposals/${proposalId}/revert`,
     HealingProposalSchema,
-    { method: 'POST' },
+    { method: 'POST', ...(reason ? { body: { reason } } : {}) },
   );
   notifyBudgetUpdates();
   return result;
+}
+
+export async function getHealingPreferences(): Promise<HealingPreference> {
+  return budgetRequest('/budgets/healing/preferences', HealingPreferenceSchema);
+}
+
+export async function saveHealingPreference(payload: {
+  note: string;
+  preferred_categoryid?: number | null;
+  avoid_categoryid?: number | null;
+}): Promise<HealingPreference> {
+  return budgetRequest('/budgets/healing/preferences', HealingPreferenceSchema, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateHealingSettings(payload: {
+  auto_heal_enabled?: boolean;
+  auto_heal_max_amount?: number;
+  timezone?: string;
+}): Promise<HealingPreference> {
+  return budgetRequest('/budgets/healing/settings', HealingPreferenceSchema, {
+    method: 'PATCH',
+    body: payload,
+  });
 }

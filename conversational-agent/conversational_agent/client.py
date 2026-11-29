@@ -126,6 +126,8 @@ class LedgerAPIClient:
           response = await client.post(url, headers=self._headers, params=params, json=json)
         elif method == "PUT":
           response = await client.put(url, headers=self._headers, json=json)
+        elif method == "PATCH":
+          response = await client.patch(url, headers=self._headers, json=json)
         elif method == "DELETE":
           response = await client.delete(url, headers=self._headers)
         else:
@@ -212,6 +214,16 @@ class LedgerAPIClient:
   ) -> T:
     """Execute a PUT request and validate the JSON response against adapter."""
     return await self._request_validated("PUT", path, adapter, json=json)
+
+  async def patch(
+    self,
+    path: str,
+    adapter: TypeAdapter[T],
+    *,
+    json: Any = None,
+  ) -> T:
+    """Execute a PATCH request and validate the JSON response against adapter."""
+    return await self._request_validated("PATCH", path, adapter, json=json)
 
   async def delete(
     self,

@@ -15,7 +15,9 @@ from conversational_agent.tools.lookup_net_worth import lookup_net_worth
 from conversational_agent.tools.lookup_spending import lookup_spending
 from conversational_agent.tools.manage_budget import manage_budget
 from conversational_agent.tools.manage_healing_proposal import manage_healing_proposal
+from conversational_agent.tools.save_healing_preference import save_healing_preference
 from conversational_agent.tools.sync_bank_transactions import sync_bank_transactions
+from conversational_agent.tools.update_budget_rule import update_budget_rule
 from conversational_agent.tools.update_expense import update_expense
 
 __all__ = [
@@ -30,7 +32,9 @@ __all__ = [
   "manage_budget",
   "manage_healing_proposal",
   "register_all_tools",
+  "save_healing_preference",
   "sync_bank_transactions",
+  "update_budget_rule",
   "update_expense",
 ]
 
@@ -42,6 +46,8 @@ ALL_TOOLS = (
   lookup_healing_proposals,
   manage_budget,
   manage_healing_proposal,
+  save_healing_preference,
+  update_budget_rule,
   create_category,
   log_expense,
   update_expense,

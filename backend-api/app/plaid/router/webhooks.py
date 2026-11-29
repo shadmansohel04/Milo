@@ -30,5 +30,18 @@ async def post_plaid_webhook(
     + summary.transactions_updated
     + summary.transactions_removed
   ) > 0:
-    schedule_healing_for_plaid_item(background_tasks, db, webhook.item_id)
+    cursor_key = (
+      f"plaid_webhook:{webhook.item_id}:{summary._sync_cursor}"
+      if summary._sync_cursor
+      else None
+    )
+    schedule_healing_for_plaid_item(
+      background_tasks,
+      db,
+      webhook.item_id,
+      trigger_source="plaid_webhook",
+      idempotency_key=cursor_key,
+      trigger_transaction_ids=summary._affected_transaction_ids,
+      allow_auto_heal=not summary._is_initial_sync,
+    )
   return summary
