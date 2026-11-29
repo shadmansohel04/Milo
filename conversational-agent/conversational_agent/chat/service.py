@@ -3,58 +3,18 @@ import logging
 import time
 from collections.abc import AsyncIterator
 
-import httpx
-from pydantic import TypeAdapter
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 from conversational_agent.agent import advisor_agent
-from conversational_agent.models import AgentDeps, CategoryRecord
+from conversational_agent.client import (
+  CATEGORY_CACHE_TTL_SECONDS,
+  _category_cache,
+  get_cached_categories,
+)
+from conversational_agent.models import AgentDeps
 from conversational_agent.chat.schemas import ChatHistoryItem
 
 logger = logging.getLogger("conversational_agent.chat.service")
-
-CATEGORY_CACHE_TTL_SECONDS = 300  # 5-minute in-memory cache
-_category_cache: dict[str, tuple[float, list[CategoryRecord]]] = {}
-
-
-async def get_cached_categories(
-  api_base_url: str,
-  access_token: str,
-) -> tuple[list[CategoryRecord], float, bool]:
-  """Return (categories, elapsed_ms, is_cache_hit).
-
-  Caches categories per access_token for 5 minutes to avoid a blocking HTTP round-trip
-  to backend-api on every chat message.
-  """
-  now = time.time()
-  cached = _category_cache.get(access_token)
-  if cached:
-    cached_time, cached_list = cached
-    if now - cached_time < CATEGORY_CACHE_TTL_SECONDS:
-      return cached_list, 0.0, True
-
-  # Evict expired entries if cache gets large
-  if len(_category_cache) > 200:
-    expired = [k for k, (t, _) in _category_cache.items() if now - t >= CATEGORY_CACHE_TTL_SECONDS]
-    for k in expired:
-      _category_cache.pop(k, None)
-
-  cat_start = time.perf_counter()
-  categories: list[CategoryRecord] = []
-  headers = {"Authorization": f"Bearer {access_token}"}
-  try:
-    async with httpx.AsyncClient(timeout=10.0) as client:
-      resp = await client.get(f"{api_base_url}/categories", headers=headers)
-      if resp.status_code == 404:
-        resp = await client.get(f"{api_base_url}/expenses/categories", headers=headers)
-      if resp.status_code == 200:
-        categories = TypeAdapter(list[CategoryRecord]).validate_python(resp.json())
-        _category_cache[access_token] = (now, categories)
-  except Exception as e:
-    logger.warning("Could not fetch categories: %s", e)
-
-  fetch_ms = (time.perf_counter() - cat_start) * 1000
-  return categories, fetch_ms, False
 
 
 async def stream_chat_events(

@@ -2,12 +2,15 @@
 
 from typing import Any
 
-import httpx
-from pydantic_ai import RunContext
+from pydantic import TypeAdapter
+from pydantic_ai import ModelRetry, RunContext
 
+from conversational_agent.client import upsert_cached_category
 from conversational_agent.models import AgentDeps, BudgetRecord, CategoryRecord
 
 __all__ = ["create_budget"]
+
+_BUDGET_ADAPTER = TypeAdapter(BudgetRecord)
 
 
 async def create_budget(
@@ -25,10 +28,10 @@ async def create_budget(
     amount: The monthly budget limit in dollars (must be greater than 0).
   """
   if amount <= 0:
-    raise ValueError("Budget amount must be greater than 0.")
+    raise ModelRetry("Budget amount must be greater than 0.")
 
   if not category_name or not category_name.strip():
-    raise ValueError("A category name must be provided.")
+    raise ModelRetry("A category name must be provided.")
 
   norm_name = category_name.strip()
 
@@ -46,30 +49,16 @@ async def create_budget(
   if matched_category is not None:
     payload["categoryid"] = matched_category.categoryid
 
-  async with httpx.AsyncClient(timeout=10) as client:
-    response = await client.post(
-      f"{ctx.deps.api_base_url}/budgets/upsert",
-      headers={"Authorization": f"Bearer {ctx.deps.access_token}"},
-      json=payload,
+  record = await ctx.deps.api.post("/budgets/upsert", _BUDGET_ADAPTER, json=payload)
+
+  # Keep both the active session and the shared cache synchronized with new categories
+  if record.categoryid not in {cat.categoryid for cat in ctx.deps.categories}:
+    new_category = CategoryRecord(
+      categoryid=record.categoryid,
+      parent_categoryid=record.parent_categoryid,
+      name=record.name,
     )
-    if response.is_error:
-      try:
-        err_detail = response.json().get("detail", response.text)
-      except Exception:
-        err_detail = response.text
-      raise ValueError(f"Failed to set budget: {err_detail}")
+    ctx.deps.categories.append(new_category)
+    upsert_cached_category(ctx.deps.access_token, new_category)
 
-    data = response.json()
-    record = BudgetRecord.model_validate(data)
-
-    # Keep agent's in-memory category list up to date if a new category was created
-    if record.categoryid not in {cat.categoryid for cat in ctx.deps.categories}:
-      ctx.deps.categories.append(
-        CategoryRecord(
-          categoryid=record.categoryid,
-          parent_categoryid=record.parent_categoryid,
-          name=record.name,
-        )
-      )
-
-    return record
+  return record

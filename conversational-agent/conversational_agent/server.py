@@ -1,11 +1,13 @@
+from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from conversational_agent.chat.routes import router as chat_router
+from conversational_agent.client import close_http_client
 from conversational_agent.voice.routes import router as voice_router
 from conversational_agent.chat import (
   ChatAction,
@@ -22,7 +24,14 @@ env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(env_path)
 logger = logging.getLogger("conversational_agent.server")
 
-app = FastAPI(title="Milo Conversational Agent Service", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+  yield
+  await close_http_client()
+
+
+app = FastAPI(title="Milo Conversational Agent Service", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
   CORSMiddleware,

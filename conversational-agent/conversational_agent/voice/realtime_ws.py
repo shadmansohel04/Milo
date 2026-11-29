@@ -6,7 +6,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from pydantic_ai.realtime import infer_realtime_model
 from pydantic_ai.usage import UsageLimits
 
-from conversational_agent.agent import advisor_agent, financial_context
+from conversational_agent.agent import REALTIME_VOICE_INSTRUCTIONS, advisor_agent
 from conversational_agent.models import AgentDeps
 
 logger = logging.getLogger("conversational_agent.voice.realtime_ws")
@@ -24,14 +24,7 @@ async def run_realtime_ws(websocket: WebSocket, deps: AgentDeps) -> None:
     model_name,
     deps=deps,
     usage_limits=safety_limits,
-    instructions=(
-      "Your name is Milo, a friendly personal financial advisor. "
-      "CONVERSATION RULE: Do NOT say 'I'm Milo' or introduce yourself on every turn. Only state your name on the very first turn IF the user specifically asks who you are or what your name is. Jump straight into answering the user's question. "
-      "NEVER say 'I don't have a name' or 'I am a large language model.' "
-      "Use `lookup_spending` to fetch actual expenses before discussing spending. Never invent data. "
-      "Always speak in plain conversational text. Never use Markdown formatting like asterisks (** or *), hashes (#), or bullets. "
-      f"Keep answers brief.\n{financial_context(deps.categories)}"
-    ),
+    instructions=REALTIME_VOICE_INSTRUCTIONS,
   )
 
   await websocket.send_json({

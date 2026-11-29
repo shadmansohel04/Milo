@@ -13,7 +13,6 @@ import {
   createAudioPlayer,
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   type AudioPlayer,
 } from 'expo-audio';
 import {
@@ -27,6 +26,14 @@ import VoiceAmbientCanvas from './voice/VoiceAmbientCanvas';
 import GeminiVisualizer from './voice/GeminiVisualizer';
 import VoiceControlDock from './voice/VoiceControlDock';
 import LiveTranscriptView from './voice/LiveTranscriptView';
+import {
+  configureListeningAudioMode,
+  configureSpeakerPlaybackAudioMode,
+  getSpeechRecognitionPlatformOptions,
+  isAudioPlaybackFinished,
+  resetVoiceAudioMode,
+  SPEAKER_PLAYER_OPTIONS,
+} from './voice/audio-routing';
 
 interface VoiceCallModalProps {
   visible: boolean;
@@ -84,14 +91,18 @@ export default function VoiceCallModal({
   // Pure VAD Controller for fallback audio recording turn-taking
   const vadRef = useRef(new VoiceVadController());
 
-  // Mutable state refs to avoid stale closures in effects and intervals
+  // Mutable state refs to avoid stale closures and race conditions across async flows
+  const visibleRef = useRef(visible);
   const stateRef = useRef<VoiceState>('connecting');
   const isMutedRef = useRef(false);
   const isStartingRecorderRef = useRef(false);
+  const isStartingListeningRef = useRef(false);
   const isSendingRef = useRef(false);
   const activeTranscriptRef = useRef('');
   const lastSpeechTimeRef = useRef(0);
   const isSpeechRecActiveRef = useRef(false);
+  const listeningRequestIdRef = useRef(0);
+  const playbackRequestIdRef = useRef(0);
 
   const updateState = useCallback((newState: VoiceState) => {
     stateRef.current = newState;
@@ -99,33 +110,84 @@ export default function VoiceCallModal({
     console.log(LOG_PREFIX, 'State →', newState);
   }, []);
 
+  const stopSpeechRecognition = useCallback(() => {
+    listeningRequestIdRef.current += 1;
+    isStartingListeningRef.current = false;
+    isSpeechRecActiveRef.current = false;
+    try {
+      ExpoSpeechRecognitionModule.abort();
+    } catch {}
+  }, []);
+
+  const stopActiveRecorder = useCallback(async () => {
+    const recorder = activeRecorderRef.current;
+    activeRecorderRef.current = null;
+    if (recorder) {
+      try {
+        if (recorder.isRecording) {
+          await recorder.stop();
+        }
+      } catch {}
+    }
+  }, []);
+
+  const stopActivePlayer = useCallback(() => {
+    playbackRequestIdRef.current += 1;
+    const player = playerRef.current;
+    playerRef.current = null;
+    if (player) {
+      try {
+        player.pause();
+        player.remove();
+      } catch {}
+    }
+  }, []);
+
+  const resetUiState = useCallback(() => {
+    setLatestTranscript(null);
+    setPartialText('');
+    setIsUserSpeaking(false);
+    setMeteringDb(-160);
+    setIsMuted(false);
+    isMutedRef.current = false;
+    activeTranscriptRef.current = '';
+    lastSpeechTimeRef.current = 0;
+  }, []);
+
+  const isListeningCancelled = useCallback((requestId?: number) => {
+    if (requestId !== undefined && requestId !== listeningRequestIdRef.current) {
+      return true;
+    }
+    return (
+      !visibleRef.current ||
+      isMutedRef.current ||
+      stateRef.current === 'speaking' ||
+      stateRef.current === 'thinking'
+    );
+  }, []);
+
   // ─── startRecording (Fallback Audio Mode) ──────────────────────────
   const startRecording = useCallback(async () => {
-    if (isStartingRecorderRef.current) return;
+    if (isListeningCancelled() || isStartingRecorderRef.current) {
+      return;
+    }
     isStartingRecorderRef.current = true;
+    const requestId = ++listeningRequestIdRef.current;
 
     try {
-      if (activeRecorderRef.current) {
-        try {
-          if (activeRecorderRef.current.isRecording) {
-            await activeRecorderRef.current.stop();
-          }
-        } catch {}
-        activeRecorderRef.current = null;
-      }
+      await stopActiveRecorder();
+      if (isListeningCancelled(requestId)) return;
 
       const perm = await requestRecordingPermissionsAsync();
+      if (isListeningCancelled(requestId)) return;
       if (!perm.granted) {
         console.warn(LOG_PREFIX, 'Recording permission not granted');
         updateState('listening');
         return;
       }
 
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldRouteThroughEarpiece: false,
-      });
+      await configureListeningAudioMode();
+      if (isListeningCancelled(requestId)) return;
 
       vadRef.current.reset();
       setIsUserSpeaking(false);
@@ -139,73 +201,81 @@ export default function VoiceCallModal({
 
       activeRecorderRef.current = recorder;
       await recorder.prepareToRecordAsync();
+      if (isListeningCancelled(requestId)) {
+        await stopActiveRecorder();
+        return;
+      }
       recorder.record();
 
       updateState('listening');
       console.log(LOG_PREFIX, 'Recorder active (fallback audio mode).');
     } catch (err) {
       console.warn(LOG_PREFIX, 'Error starting fallback audio recording:', err);
-      updateState('listening');
+      if (visibleRef.current && !isListeningCancelled()) {
+        updateState('listening');
+      }
     } finally {
       isStartingRecorderRef.current = false;
     }
-  }, [updateState]);
+  }, [isListeningCancelled, stopActiveRecorder, updateState]);
 
   // ─── commitUserSpeechTurn (Client-Side Direct Turn) ────────────────
-  const commitUserSpeechTurn = useCallback((text: string) => {
-    if (isSendingRef.current || !text) return;
-    isSendingRef.current = true;
+  const commitUserSpeechTurn = useCallback(
+    (text: string) => {
+      if (isSendingRef.current || !text) return;
+      isSendingRef.current = true;
 
-    try {
       try {
-        ExpoSpeechRecognitionModule.stop();
-      } catch {}
-      isSpeechRecActiveRef.current = false;
+        updateState('thinking');
+        stopSpeechRecognition();
 
-      setIsUserSpeaking(false);
-      setMeteringDb(-160);
-      updateState('thinking');
-      setLatestTranscript({ speaker: 'user', text });
-      setPartialText('');
-      activeTranscriptRef.current = '';
-      lastSpeechTimeRef.current = 0;
+        setIsUserSpeaking(false);
+        setMeteringDb(-160);
+        setLatestTranscript({ speaker: 'user', text });
+        setPartialText('');
+        activeTranscriptRef.current = '';
+        lastSpeechTimeRef.current = 0;
 
-      console.log(LOG_PREFIX, 'Sending client-transcribed text to Milo:', text);
-      sessionRef.current?.sendTextPrompt(text);
-    } catch (err) {
-      console.warn(LOG_PREFIX, 'Error committing user speech turn:', err);
-      updateState('listening');
-    } finally {
-      isSendingRef.current = false;
-    }
-  }, [updateState]);
+        console.log(LOG_PREFIX, 'Sending client-transcribed text to Milo:', text);
+        sessionRef.current?.sendTextPrompt(text);
+      } catch (err) {
+        console.warn(LOG_PREFIX, 'Error committing user speech turn:', err);
+        updateState('listening');
+      } finally {
+        isSendingRef.current = false;
+      }
+    },
+    [stopSpeechRecognition, updateState],
+  );
 
   // ─── startListening (Client-Side Live Speech Recognition) ───────────
   const startListening = useCallback(async () => {
     if (
-      isMutedRef.current ||
-      stateRef.current === 'speaking' ||
-      stateRef.current === 'thinking' ||
-      isSpeechRecActiveRef.current
+      isListeningCancelled() ||
+      isSpeechRecActiveRef.current ||
+      isStartingListeningRef.current
     ) {
       return;
     }
 
+    isStartingListeningRef.current = true;
+    const requestId = ++listeningRequestIdRef.current;
+
     try {
       // 1. Request client speech recognition permissions
       const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (isListeningCancelled(requestId)) return;
+
       if (!perm.granted) {
         console.warn(LOG_PREFIX, 'Client speech recognition permissions not granted. Falling back to audio.');
-        startRecording();
+        isStartingListeningRef.current = false;
+        await startRecording();
         return;
       }
 
-      // 2. Configure audio session
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldRouteThroughEarpiece: false,
-      });
+      // 2. Configure audio session for listening
+      await configureListeningAudioMode();
+      if (isListeningCancelled(requestId)) return;
 
       // 3. Reset speech tracking
       activeTranscriptRef.current = '';
@@ -223,6 +293,7 @@ export default function VoiceCallModal({
           enabled: true,
           intervalMillis: 80,
         },
+        ...getSpeechRecognitionPlatformOptions(),
       });
 
       isSpeechRecActiveRef.current = true;
@@ -230,18 +301,37 @@ export default function VoiceCallModal({
       console.log(LOG_PREFIX, 'Client-side Speech recognition active (live transcription enabled).');
     } catch (err) {
       console.warn(LOG_PREFIX, 'Error starting client speech recognition, using fallback:', err);
-      startRecording();
+      if (!isListeningCancelled(requestId)) {
+        isStartingListeningRef.current = false;
+        await startRecording();
+      }
+    } finally {
+      isStartingListeningRef.current = false;
     }
-  }, [updateState, startRecording]);
+  }, [isListeningCancelled, updateState, startRecording]);
 
   // ─── Client-Side Speech Recognition Event Listeners ───────────────
   useSpeechRecognitionEvent('start', () => {
+    if (!visibleRef.current || isMutedRef.current || stateRef.current !== 'listening') {
+      console.log(LOG_PREFIX, 'Speech recognition started outside listening state — aborting.');
+      isSpeechRecActiveRef.current = false;
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {}
+      if (stateRef.current === 'speaking') {
+        void configureSpeakerPlaybackAudioMode();
+      }
+      return;
+    }
     console.log(LOG_PREFIX, 'Native speech recognition started.');
     isSpeechRecActiveRef.current = true;
     setIsUserSpeaking(false);
   });
 
   useSpeechRecognitionEvent('result', (event) => {
+    if (!visibleRef.current || isMutedRef.current || stateRef.current !== 'listening') {
+      return;
+    }
     const text = event.results[0]?.transcript || '';
     if (text) {
       activeTranscriptRef.current = text;
@@ -258,7 +348,7 @@ export default function VoiceCallModal({
   });
 
   useSpeechRecognitionEvent('volumechange', (event) => {
-    if (stateRef.current === 'listening' && !isMutedRef.current) {
+    if (visibleRef.current && stateRef.current === 'listening' && !isMutedRef.current) {
       // event.value ranges from -2 to 10
       // Map to dB (-50 to 0) for GeminiVisualizer reactivity
       const normalizedDb = Math.min(Math.max((event.value / 10) * 45 - 45, -60), 0);
@@ -267,6 +357,9 @@ export default function VoiceCallModal({
   });
 
   useSpeechRecognitionEvent('speechend', () => {
+    if (!visibleRef.current || isMutedRef.current || stateRef.current !== 'listening') {
+      return;
+    }
     console.log(LOG_PREFIX, 'Speech pause detected by OS recognizer.');
     if (activeTranscriptRef.current.trim()) {
       commitUserSpeechTurn(activeTranscriptRef.current.trim());
@@ -274,10 +367,18 @@ export default function VoiceCallModal({
   });
 
   useSpeechRecognitionEvent('error', (event) => {
-    console.warn(LOG_PREFIX, 'Speech recognition event error:', event.error, event.message);
     isSpeechRecActiveRef.current = false;
+    if (event.error === 'aborted') {
+      return;
+    }
+    console.warn(LOG_PREFIX, 'Speech recognition event error:', event.error, event.message);
     if (event.error === 'no-speech' || event.error === 'speech-timeout') {
-      if (stateRef.current === 'listening' && !isMutedRef.current && !isSendingRef.current) {
+      if (
+        visibleRef.current &&
+        stateRef.current === 'listening' &&
+        !isMutedRef.current &&
+        !isSendingRef.current
+      ) {
         startListening();
       }
     }
@@ -286,7 +387,12 @@ export default function VoiceCallModal({
   useSpeechRecognitionEvent('end', () => {
     console.log(LOG_PREFIX, 'Speech recognition session ended.');
     isSpeechRecActiveRef.current = false;
-    if (stateRef.current === 'listening' && !isMutedRef.current && !isSendingRef.current) {
+    if (
+      visibleRef.current &&
+      stateRef.current === 'listening' &&
+      !isMutedRef.current &&
+      !isSendingRef.current
+    ) {
       startListening();
     }
   });
@@ -361,81 +467,104 @@ export default function VoiceCallModal({
   }, [updateState, startListening]);
 
   // ─── playAudio ────────────────────────────────────────────────────
-  const playAudio = useCallback(async (url: string) => {
-    try {
-      console.log(LOG_PREFIX, 'Milo speaking:', url);
+  const playAudio = useCallback(
+    async (url: string) => {
+      const playId = ++playbackRequestIdRef.current;
 
-      // Stop any active client speech recognition or recorder before playback
-      try {
-        ExpoSpeechRecognitionModule.stop();
-      } catch {}
-      isSpeechRecActiveRef.current = false;
-
-      if (activeRecorderRef.current) {
-        try {
-          if (activeRecorderRef.current.isRecording) {
-            await activeRecorderRef.current.stop();
-          }
-        } catch {}
-        activeRecorderRef.current = null;
-      }
-
-      if (playerRef.current) {
-        playerRef.current.pause();
-        playerRef.current.remove();
-        playerRef.current = null;
-      }
-
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldRouteThroughEarpiece: false,
-      });
-
-      const player = createAudioPlayer(url);
-      playerRef.current = player;
+      // Transition state and invalidate listening before stopping recognition so
+      // its 'end' event cannot restart the mic and hijack audio routing.
       updateState('speaking');
+      stopSpeechRecognition();
+      activeTranscriptRef.current = '';
+      lastSpeechTimeRef.current = 0;
       vadRef.current.reset();
+      setIsUserSpeaking(false);
+      setMeteringDb(-160);
 
-      player.addListener('playbackStatusUpdate', (status) => {
-        const isFinished =
-          status.didJustFinish ||
-          (!status.playing &&
-            status.currentTime > 0 &&
-            status.duration > 0 &&
-            status.currentTime >= status.duration - 0.25);
+      try {
+        console.log(LOG_PREFIX, 'Milo speaking:', url);
 
-        if (isFinished) {
-          console.log(LOG_PREFIX, 'Milo finished speaking. Transitioning to listening.');
-          player.remove();
-          playerRef.current = null;
-          updateState('listening');
-          startListening();
+        await stopActiveRecorder();
+        if (playId !== playbackRequestIdRef.current || !visibleRef.current) {
+          return;
         }
-      });
 
-      player.play();
-    } catch (err) {
-      console.warn(LOG_PREFIX, 'Failed to play audio:', err);
-      updateState('listening');
-      startListening();
-    }
-  }, [updateState, startListening]);
+        const prevPlayer = playerRef.current;
+        playerRef.current = null;
+        if (prevPlayer) {
+          try {
+            prevPlayer.pause();
+            prevPlayer.remove();
+          } catch {}
+        }
+
+        await configureSpeakerPlaybackAudioMode();
+        if (playId !== playbackRequestIdRef.current || !visibleRef.current) {
+          return;
+        }
+
+        const player = createAudioPlayer(url, SPEAKER_PLAYER_OPTIONS);
+        player.volume = 1.0;
+        playerRef.current = player;
+
+        let finished = false;
+        const finishPlayback = () => {
+          if (finished) return;
+          finished = true;
+          if (playerRef.current === player) {
+            playerRef.current = null;
+          }
+          try {
+            player.remove();
+          } catch {}
+          if (playId !== playbackRequestIdRef.current || !visibleRef.current) {
+            return;
+          }
+          console.log(LOG_PREFIX, 'Milo finished speaking. Transitioning to listening.');
+          updateState('listening');
+          if (!isMutedRef.current) {
+            startListening();
+          }
+        };
+
+        player.addListener('playbackStatusUpdate', (status) => {
+          if (status.error) {
+            console.warn(LOG_PREFIX, 'Audio playback error:', status.error);
+            finishPlayback();
+            return;
+          }
+
+          if (isAudioPlaybackFinished(status)) {
+            finishPlayback();
+          }
+        });
+
+        player.play();
+      } catch (err) {
+        console.warn(LOG_PREFIX, 'Failed to play audio:', err);
+        if (playId === playbackRequestIdRef.current && visibleRef.current) {
+          updateState('listening');
+          if (!isMutedRef.current) {
+            startListening();
+          }
+        }
+      }
+    },
+    [updateState, stopSpeechRecognition, stopActiveRecorder, startListening],
+  );
 
   // ─── Interruption & Controls ──────────────────────────────────────
   const handleInterrupt = useCallback(() => {
     console.log(LOG_PREFIX, 'Interrupt triggered — stopping Milo playback.');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    if (playerRef.current) {
-      playerRef.current.pause();
-      playerRef.current.remove();
-      playerRef.current = null;
-    }
+    stopActivePlayer();
     sessionRef.current?.interrupt();
     updateState('listening');
     vadRef.current.reset();
-    startListening();
-  }, [updateState, startListening]);
+    if (!isMutedRef.current) {
+      startListening();
+    }
+  }, [stopActivePlayer, updateState, startListening]);
 
   const handleOrbPress = useCallback(async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -458,41 +587,28 @@ export default function VoiceCallModal({
     isMutedRef.current = nextMuted;
     setIsMuted(nextMuted);
     if (nextMuted) {
-      try {
-        ExpoSpeechRecognitionModule.abort();
-      } catch {}
-      isSpeechRecActiveRef.current = false;
+      stopSpeechRecognition();
+      void stopActiveRecorder();
       vadRef.current.reset();
       setIsUserSpeaking(false);
       setMeteringDb(-160);
-    } else {
+    } else if (stateRef.current === 'listening') {
       startListening();
     }
-  }, [startListening]);
+  }, [stopSpeechRecognition, stopActiveRecorder, startListening]);
 
   const handleHangup = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-    try {
-      ExpoSpeechRecognitionModule.abort();
-    } catch {}
-    isSpeechRecActiveRef.current = false;
-
-    if (playerRef.current) {
-      playerRef.current.pause();
-      playerRef.current.remove();
-      playerRef.current = null;
-    }
-    if (activeRecorderRef.current) {
-      try {
-        if (activeRecorderRef.current.isRecording) {
-          activeRecorderRef.current.stop();
-        }
-      } catch {}
-      activeRecorderRef.current = null;
-    }
+    visibleRef.current = false;
+    stopSpeechRecognition();
+    stopActivePlayer();
+    void stopActiveRecorder();
     sessionRef.current?.stop();
+    sessionRef.current = null;
+    void resetVoiceAudioMode();
+    resetUiState();
     onClose();
-  }, [onClose]);
+  }, [stopSpeechRecognition, stopActivePlayer, stopActiveRecorder, resetUiState, onClose]);
 
   // ─── Watchdog Interval (100ms) ────────────────────────────────────
   useEffect(() => {
@@ -508,19 +624,13 @@ export default function VoiceCallModal({
       if (state === 'speaking' && playerRef.current) {
         try {
           const pStatus = playerRef.current.currentStatus;
-          if (
-            pStatus &&
-            (pStatus.didJustFinish ||
-              (!pStatus.playing &&
-                pStatus.currentTime > 0 &&
-                pStatus.duration > 0 &&
-                pStatus.currentTime >= pStatus.duration - 0.2))
-          ) {
+          if (pStatus && (pStatus.error || isAudioPlaybackFinished(pStatus, 0.2))) {
             console.log(LOG_PREFIX, 'Player finished (poll fallback). Starting listening.');
-            playerRef.current.remove();
-            playerRef.current = null;
+            stopActivePlayer();
             updateState('listening');
-            startListening();
+            if (!isMutedRef.current) {
+              startListening();
+            }
             return;
           }
         } catch {}
@@ -569,39 +679,26 @@ export default function VoiceCallModal({
     }, 100);
 
     return () => clearInterval(interval);
-  }, [visible, updateState, startListening, commitUserSpeechTurn, stopAndSendRecording]);
+  }, [
+    visible,
+    stopActivePlayer,
+    updateState,
+    startListening,
+    commitUserSpeechTurn,
+    stopAndSendRecording,
+  ]);
 
   // ─── WebSocket session lifecycle ──────────────────────────────────
   useEffect(() => {
-    if (!visible) {
-      try {
-        ExpoSpeechRecognitionModule.abort();
-      } catch {}
-      isSpeechRecActiveRef.current = false;
+    visibleRef.current = visible;
 
-      if (playerRef.current) {
-        playerRef.current.pause();
-        playerRef.current.remove();
-        playerRef.current = null;
-      }
-      if (activeRecorderRef.current) {
-        try {
-          if (activeRecorderRef.current.isRecording) {
-            activeRecorderRef.current.stop();
-          }
-        } catch {}
-        activeRecorderRef.current = null;
-      }
+    if (!visible) {
+      stopSpeechRecognition();
+      stopActivePlayer();
+      void stopActiveRecorder();
       sessionRef.current?.stop();
       sessionRef.current = null;
-      updateState('idle');
-      setLatestTranscript(null);
-      setPartialText('');
-      setMeteringDb(-160);
-      setIsMuted(false);
-      isMutedRef.current = false;
-      activeTranscriptRef.current = '';
-      lastSpeechTimeRef.current = 0;
+      void resetVoiceAudioMode();
       return;
     }
 
@@ -609,8 +706,19 @@ export default function VoiceCallModal({
 
     const session = new VoiceSession({
       onStateChange: (state) => {
+        if (state === 'idle') {
+          resetUiState();
+        }
+        if (state === 'listening' && stateRef.current === 'speaking' && playerRef.current) {
+          return;
+        }
         updateState(state);
-        if (state === 'listening' && !isSpeechRecActiveRef.current && !isSendingRef.current) {
+        if (
+          state === 'listening' &&
+          !isMutedRef.current &&
+          !isSpeechRecActiveRef.current &&
+          !isSendingRef.current
+        ) {
           startListening();
         }
       },
@@ -633,33 +741,40 @@ export default function VoiceCallModal({
     session.start(mode);
 
     return () => {
-      try {
-        ExpoSpeechRecognitionModule.abort();
-      } catch {}
-      isSpeechRecActiveRef.current = false;
-
-      if (playerRef.current) {
-        playerRef.current.pause();
-        playerRef.current.remove();
-        playerRef.current = null;
-      }
-      if (activeRecorderRef.current) {
-        try {
-          if (activeRecorderRef.current.isRecording) {
-            activeRecorderRef.current.stop();
-          }
-        } catch {}
-        activeRecorderRef.current = null;
-      }
+      visibleRef.current = false;
+      stopSpeechRecognition();
+      stopActivePlayer();
+      void stopActiveRecorder();
       session.stop();
       sessionRef.current = null;
+      void resetVoiceAudioMode();
     };
-  }, [visible, mode, updateState, startListening, playAudio]);
+  }, [
+    visible,
+    mode,
+    stopSpeechRecognition,
+    stopActivePlayer,
+    stopActiveRecorder,
+    resetUiState,
+    updateState,
+    startListening,
+    playAudio,
+  ]);
 
-  const handleSendPrompt = useCallback((prompt: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    sessionRef.current?.sendTextPrompt(prompt);
-  }, []);
+  const handleSendPrompt = useCallback(
+    (prompt: string) => {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      stopSpeechRecognition();
+      void stopActiveRecorder();
+      setIsUserSpeaking(false);
+      setMeteringDb(-160);
+      setPartialText('');
+      setLatestTranscript({ speaker: 'user', text: prompt });
+      updateState('thinking');
+      sessionRef.current?.sendTextPrompt(prompt);
+    },
+    [stopSpeechRecognition, stopActiveRecorder, updateState],
+  );
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={handleHangup}>

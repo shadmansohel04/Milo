@@ -9,6 +9,7 @@ import websockets
 from pydantic_ai.usage import UsageLimits
 
 from conversational_agent.agent import advisor_agent, get_agent_deps
+from conversational_agent.client import close_http_client
 
 
 async def run_nomodal_voice() -> None:
@@ -156,6 +157,7 @@ async def run_nomodal_voice() -> None:
         speaker_stream.stop_stream()
         speaker_stream.close()
         pya.terminate()
+        await close_http_client()
 
 
 async def speak_tts(

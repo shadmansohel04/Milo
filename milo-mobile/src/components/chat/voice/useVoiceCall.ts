@@ -4,13 +4,19 @@ import {
   createAudioPlayer,
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   type AudioPlayer,
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { VoiceSession, type VoiceState, type VoiceTranscript } from '@/services/voice-api';
 import { VoiceVadController } from '@/services/voice-vad';
+import {
+  configureListeningAudioMode,
+  configureSpeakerPlaybackAudioMode,
+  isAudioPlaybackFinished,
+  resetVoiceAudioMode,
+  SPEAKER_PLAYER_OPTIONS,
+} from './audio-routing';
 
 const LOG_PREFIX = '[VoiceCall]';
 
@@ -136,11 +142,7 @@ export function useVoiceCall({
         return;
       }
 
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldRouteThroughEarpiece: false,
-      });
+      await configureListeningAudioMode();
 
       vadRef.current.reset();
       setIsUserSpeaking(false);
@@ -239,38 +241,37 @@ export function useVoiceCall({
         console.log(LOG_PREFIX, 'Milo speaking:', url);
 
         // Never record while Milo speaks — close recorder and player
+        updateState('speaking');
         await cleanupRecorder();
         cleanupPlayer();
 
-        await setAudioModeAsync({
-          allowsRecording: true,
-          playsInSilentMode: true,
-          shouldRouteThroughEarpiece: false,
-        });
+        await configureSpeakerPlaybackAudioMode();
 
-        const player = createAudioPlayer(url);
+        const player = createAudioPlayer(url, SPEAKER_PLAYER_OPTIONS);
+        player.volume = 1.0;
         playerRef.current = player;
-        updateState('speaking');
         vadRef.current.reset();
         setIsUserSpeaking(false);
         setHasSpoken(false);
         speakingIntensity.value = 0;
 
+        let finished = false;
         const onPlaybackFinished = () => {
+          if (finished) return;
+          finished = true;
           console.log(LOG_PREFIX, 'Milo finished speaking. Transitioning to listening.');
           cleanupPlayer();
           resumeListening();
         };
 
         player.addListener('playbackStatusUpdate', (status) => {
-          const isFinished =
-            status.didJustFinish ||
-            (!status.playing &&
-              status.currentTime > 0 &&
-              status.duration > 0 &&
-              status.currentTime >= status.duration - 0.25);
+          if (status.error) {
+            console.warn(LOG_PREFIX, 'Audio playback error:', status.error);
+            onPlaybackFinished();
+            return;
+          }
 
-          if (isFinished) {
+          if (isAudioPlaybackFinished(status)) {
             onPlaybackFinished();
           }
         });
@@ -313,6 +314,7 @@ export function useVoiceCall({
     cleanupPlayer();
     cleanupRecorder();
     sessionRef.current?.stop();
+    void resetVoiceAudioMode();
     onClose();
   }, [cleanupPlayer, cleanupRecorder, onClose]);
 
@@ -334,14 +336,7 @@ export function useVoiceCall({
       if (state === 'speaking' && playerRef.current) {
         try {
           const pStatus = playerRef.current.currentStatus;
-          if (
-            pStatus &&
-            (pStatus.didJustFinish ||
-              (!pStatus.playing &&
-                pStatus.currentTime > 0 &&
-                pStatus.duration > 0 &&
-                pStatus.currentTime >= pStatus.duration - 0.2))
-          ) {
+          if (pStatus && (pStatus.error || isAudioPlaybackFinished(pStatus, 0.2))) {
             console.log(LOG_PREFIX, 'Player finished (poll fallback). Starting listening.');
             cleanupPlayer();
             resumeListening();
@@ -426,6 +421,7 @@ export function useVoiceCall({
       cleanupRecorder();
       sessionRef.current?.stop();
       sessionRef.current = null;
+      void resetVoiceAudioMode();
       updateState('idle');
       setLatestTranscript(null);
       setPartialText('');
@@ -472,6 +468,7 @@ export function useVoiceCall({
       cleanupRecorder();
       session.stop();
       sessionRef.current = null;
+      void resetVoiceAudioMode();
     };
   }, [
     visible,
