@@ -65,7 +65,8 @@ async def handle_voice_websocket(
     categories=categories,
   )
 
-  selected_mode = (mode or os.getenv("DEFAULT_VOICE_MODE", "nomodal")).lower()
+  # Always use the server-configured voice mode; ignore client-supplied mode.
+  selected_mode = os.getenv("DEFAULT_VOICE_MODE", "realtime").lower()
 
   if selected_mode == "realtime" and os.getenv("REALTIME_MODEL"):
     await run_realtime_ws(websocket, deps)

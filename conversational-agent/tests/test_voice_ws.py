@@ -3,6 +3,8 @@ import sys
 import time
 import uuid
 import jwt
+from unittest.mock import AsyncMock, patch
+
 from starlette.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -87,6 +89,52 @@ def test_ws_endpoint_rejects_invalid_ticket():
     assert False, "Should have failed"
   except Exception:
     pass
+
+
+def test_ws_ignores_client_mode_uses_realtime_by_default(monkeypatch):
+  _used_tickets.clear()
+  ticket = make_ticket(user_id=10)
+  monkeypatch.setenv("REALTIME_MODEL", "google:gemini-3.8-live")
+  monkeypatch.delenv("DEFAULT_VOICE_MODE", raising=False)
+
+  mock_realtime = AsyncMock()
+  mock_nomodal = AsyncMock()
+  mock_cats = AsyncMock(return_value=([], False, None))
+
+  with (
+    patch("conversational_agent.voice.routes.get_cached_categories", mock_cats),
+    patch("conversational_agent.voice.routes.run_realtime_ws", mock_realtime),
+    patch("conversational_agent.voice.routes.run_nomodal_ws", mock_nomodal),
+  ):
+    client = TestClient(app)
+    with client.websocket_connect(f"/ws/voice?ticket={ticket}&mode=nomodal"):
+      pass
+
+  mock_realtime.assert_awaited_once()
+  mock_nomodal.assert_not_awaited()
+
+
+def test_ws_ignores_client_mode_respects_server_nomodal_env(monkeypatch):
+  _used_tickets.clear()
+  ticket = make_ticket(user_id=10)
+  monkeypatch.setenv("REALTIME_MODEL", "google:gemini-3.8-live")
+  monkeypatch.setenv("DEFAULT_VOICE_MODE", "nomodal")
+
+  mock_realtime = AsyncMock()
+  mock_nomodal = AsyncMock()
+  mock_cats = AsyncMock(return_value=([], False, None))
+
+  with (
+    patch("conversational_agent.voice.routes.get_cached_categories", mock_cats),
+    patch("conversational_agent.voice.routes.run_realtime_ws", mock_realtime),
+    patch("conversational_agent.voice.routes.run_nomodal_ws", mock_nomodal),
+  ):
+    client = TestClient(app)
+    with client.websocket_connect(f"/ws/voice?ticket={ticket}&mode=realtime"):
+      pass
+
+  mock_nomodal.assert_awaited_once()
+  mock_realtime.assert_not_awaited()
 
 
 if __name__ == "__main__":

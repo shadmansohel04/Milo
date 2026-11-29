@@ -74,7 +74,7 @@ export class VoiceSession {
     this.callbacks = callbacks;
   }
 
-  async start(mode: 'nomodal' | 'realtime' = 'nomodal'): Promise<void> {
+  async start(): Promise<void> {
     try {
       this.callbacks.onStateChange('connecting');
       let { ticket, voice_url } = await requestVoiceTicket();
@@ -94,7 +94,7 @@ export class VoiceSession {
       }
 
       // Connect directly to conversational-agent with ticket
-      const wsUrl = `${voice_url}?ticket=${encodeURIComponent(ticket)}&mode=${mode}`;
+      const wsUrl = `${voice_url}?ticket=${encodeURIComponent(ticket)}`;
       console.log('[VoiceSession] Connecting to WebSocket:', wsUrl);
       const socket = new WebSocket(wsUrl);
       this.ws = socket;

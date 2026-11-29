@@ -38,7 +38,6 @@ import {
 interface VoiceCallModalProps {
   visible: boolean;
   onClose: () => void;
-  mode?: 'nomodal' | 'realtime';
 }
 
 const LOG_PREFIX = '[VoiceModal]';
@@ -75,7 +74,6 @@ function createFreshRecorder() {
 export default function VoiceCallModal({
   visible,
   onClose,
-  mode = 'nomodal',
 }: VoiceCallModalProps) {
   const [voiceState, setVoiceState] = useState<VoiceState>('connecting');
   const [latestTranscript, setLatestTranscript] = useState<VoiceTranscript | null>(null);
@@ -733,7 +731,7 @@ export default function VoiceCallModal({
     });
 
     sessionRef.current = session;
-    session.start(mode);
+    session.start();
 
     return () => {
       visibleRef.current = false;
@@ -746,7 +744,6 @@ export default function VoiceCallModal({
     };
   }, [
     visible,
-    mode,
     stopSpeechRecognition,
     stopActivePlayer,
     stopActiveRecorder,

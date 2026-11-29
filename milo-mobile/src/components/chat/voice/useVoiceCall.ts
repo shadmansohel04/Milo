@@ -23,7 +23,6 @@ const LOG_PREFIX = '[VoiceCall]';
 export interface UseVoiceCallOptions {
   visible: boolean;
   onClose: () => void;
-  mode?: 'nomodal' | 'realtime';
 }
 
 export interface UseVoiceCallReturn {
@@ -72,7 +71,6 @@ function createFreshRecorder() {
 export function useVoiceCall({
   visible,
   onClose,
-  mode = 'nomodal',
 }: UseVoiceCallOptions): UseVoiceCallReturn {
   const [voiceState, setVoiceState] = useState<VoiceState>('connecting');
   const [latestTranscript, setLatestTranscript] = useState<VoiceTranscript | null>(null);
@@ -461,7 +459,7 @@ export function useVoiceCall({
     });
 
     sessionRef.current = session;
-    session.start(mode);
+    session.start();
 
     return () => {
       cleanupPlayer();
@@ -472,7 +470,6 @@ export function useVoiceCall({
     };
   }, [
     visible,
-    mode,
     cleanupPlayer,
     cleanupRecorder,
     updateState,
