@@ -11,6 +11,7 @@ interface LiveTranscriptViewProps {
   latestTranscript: VoiceTranscript | null;
   partialText: string;
   isUserSpeaking: boolean;
+  isListeningReady?: boolean;
   onSendPrompt?: (prompt: string) => void;
 }
 
@@ -19,6 +20,7 @@ export default function LiveTranscriptView({
   latestTranscript,
   partialText,
   isUserSpeaking,
+  isListeningReady = true,
   onSendPrompt,
 }: LiveTranscriptViewProps) {
   let speakerBadge: string | null = null;
@@ -35,6 +37,13 @@ export default function LiveTranscriptView({
     speakerBadge = latestTranscript.speaker === 'user' ? 'You' : 'Milo';
     displayText = latestTranscript.text;
   }
+
+  const placeholderLabel =
+    voiceState === 'connecting'
+      ? 'Connecting…'
+      : voiceState === 'listening' && !isListeningReady
+        ? 'Starting mic…'
+        : 'Listening…';
 
   return (
     <View style={styles.container}>
@@ -93,7 +102,7 @@ export default function LiveTranscriptView({
             </Text>
           </Animated.View>
         ) : (
-          <Text style={styles.placeholderText}>Listening…</Text>
+          <Text style={styles.placeholderText}>{placeholderLabel}</Text>
         )}
       </View>
     </View>

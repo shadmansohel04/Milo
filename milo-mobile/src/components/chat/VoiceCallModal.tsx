@@ -79,6 +79,7 @@ export default function VoiceCallModal({
   const [latestTranscript, setLatestTranscript] = useState<VoiceTranscript | null>(null);
   const [partialText, setPartialText] = useState('');
   const [isUserSpeaking, setIsUserSpeaking] = useState(false);
+  const [isListeningReady, setIsListeningReady] = useState(false);
   const [meteringDb, setMeteringDb] = useState(-160);
   const [isMuted, setIsMuted] = useState(false);
 
@@ -98,12 +99,17 @@ export default function VoiceCallModal({
   const isStartingListeningRef = useRef(false);
   const isSendingRef = useRef(false);
   const isSpeechRecActiveRef = useRef(false);
+  const speechPermGrantedRef = useRef<boolean | null>(null);
+  const recordingPermGrantedRef = useRef<boolean | null>(null);
   const listeningRequestIdRef = useRef(0);
   const playbackRequestIdRef = useRef(0);
 
   const updateState = useCallback((newState: VoiceState) => {
     stateRef.current = newState;
     setVoiceState(newState);
+    if (newState !== 'listening') {
+      setIsListeningReady(false);
+    }
     console.log(LOG_PREFIX, 'State →', newState);
   }, []);
 
@@ -111,6 +117,7 @@ export default function VoiceCallModal({
     listeningRequestIdRef.current += 1;
     isStartingListeningRef.current = false;
     isSpeechRecActiveRef.current = false;
+    setIsListeningReady(false);
     try {
       ExpoSpeechRecognitionModule.abort();
     } catch {}
@@ -144,6 +151,7 @@ export default function VoiceCallModal({
     setLatestTranscript(null);
     setPartialText('');
     setIsUserSpeaking(false);
+    setIsListeningReady(false);
     setMeteringDb(-160);
     setIsMuted(false);
     isMutedRef.current = false;
@@ -174,12 +182,15 @@ export default function VoiceCallModal({
       await stopActiveRecorder();
       if (isListeningCancelled(requestId)) return;
 
-      const perm = await requestRecordingPermissionsAsync();
-      if (isListeningCancelled(requestId)) return;
-      if (!perm.granted) {
-        console.warn(LOG_PREFIX, 'Recording permission not granted');
-        updateState('listening');
-        return;
+      if (recordingPermGrantedRef.current !== true) {
+        const perm = await requestRecordingPermissionsAsync();
+        if (isListeningCancelled(requestId)) return;
+        recordingPermGrantedRef.current = perm.granted;
+        if (!perm.granted) {
+          console.warn(LOG_PREFIX, 'Recording permission not granted');
+          updateState('listening');
+          return;
+        }
       }
 
       await configureListeningAudioMode();
@@ -205,6 +216,7 @@ export default function VoiceCallModal({
       recorder.record();
 
       updateState('listening');
+      setIsListeningReady(true);
       console.log(LOG_PREFIX, 'Recorder active (fallback audio mode).');
     } catch (err) {
       console.warn(LOG_PREFIX, 'Error starting fallback audio recording:', err);
@@ -258,20 +270,25 @@ export default function VoiceCallModal({
     const requestId = ++listeningRequestIdRef.current;
 
     try {
-      // 1. Request client speech recognition permissions
-      const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-      if (isListeningCancelled(requestId)) return;
+      // 1. Request client speech recognition permissions (cached once granted)
+      if (speechPermGrantedRef.current !== true) {
+        const perm = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+        if (isListeningCancelled(requestId)) return;
+        speechPermGrantedRef.current = perm.granted;
 
-      if (!perm.granted) {
-        console.warn(LOG_PREFIX, 'Client speech recognition permissions not granted. Falling back to audio.');
-        isStartingListeningRef.current = false;
-        await startRecording();
-        return;
+        if (!perm.granted) {
+          console.warn(LOG_PREFIX, 'Client speech recognition permissions not granted. Falling back to audio.');
+          isStartingListeningRef.current = false;
+          await startRecording();
+          return;
+        }
       }
 
-      // 2. Configure audio session for listening
-      await configureListeningAudioMode();
-      if (isListeningCancelled(requestId)) return;
+      // 2. Configure audio session for listening (on iOS, iosCategory handles AVAudioSession in start())
+      if (Platform.OS !== 'ios') {
+        await configureListeningAudioMode();
+        if (isListeningCancelled(requestId)) return;
+      }
 
       // 3. Reset per-session UI speaking indicator while keeping any buffered turn segments
       setIsUserSpeaking(false);
@@ -292,7 +309,7 @@ export default function VoiceCallModal({
 
       isSpeechRecActiveRef.current = true;
       updateState('listening');
-      console.log(LOG_PREFIX, 'Client-side Speech recognition active (live transcription enabled).');
+      console.log(LOG_PREFIX, 'Client-side Speech recognition starting (live transcription enabled).');
     } catch (err) {
       console.warn(LOG_PREFIX, 'Error starting client speech recognition, using fallback:', err);
       if (!isListeningCancelled(requestId)) {
@@ -320,6 +337,7 @@ export default function VoiceCallModal({
     console.log(LOG_PREFIX, 'Native speech recognition started.');
     isSpeechRecActiveRef.current = true;
     setIsUserSpeaking(false);
+    setIsListeningReady(true);
   });
 
   useSpeechRecognitionEvent('result', (event) => {
@@ -359,6 +377,7 @@ export default function VoiceCallModal({
 
   useSpeechRecognitionEvent('error', (event) => {
     isSpeechRecActiveRef.current = false;
+    setIsListeningReady(false);
     if (event.error === 'aborted') {
       return;
     }
@@ -379,6 +398,7 @@ export default function VoiceCallModal({
   useSpeechRecognitionEvent('end', () => {
     console.log(LOG_PREFIX, 'Speech recognition session ended.');
     isSpeechRecActiveRef.current = false;
+    setIsListeningReady(false);
     speechTurnRef.current.onRecognizerSessionEnded();
     if (
       visibleRef.current &&
@@ -795,6 +815,7 @@ export default function VoiceCallModal({
           latestTranscript={latestTranscript}
           partialText={partialText}
           isUserSpeaking={isUserSpeaking}
+          isListeningReady={isListeningReady}
           onSendPrompt={handleSendPrompt}
         />
 
