@@ -17,18 +17,29 @@ from conversational_agent.models import (
   BudgetRecord,
   BudgetSummaryRecord,
   CategoryRecord,
+  CreatedExpenseRecord,
+  DeleteResultRecord,
   ExpenseRecord,
+  ItemSyncResult,
   NetWorthRecord,
+  OverallBudgetRecord,
   SpendingLookupResult,
   SubBudgetRecord,
+  SyncSummaryRecord,
+  SyncTransactionsResult,
 )
 from conversational_agent.tools import (
-  create_budget,
+  create_category,
+  delete_expense,
+  log_expense,
   lookup_accounts,
   lookup_budgets,
   lookup_net_worth,
   lookup_spending,
+  manage_budget,
   register_all_tools,
+  sync_bank_transactions,
+  update_expense,
 )
 
 pydantic_ai.BANNER_ENABLED = False
@@ -65,9 +76,9 @@ def financial_context(categories: list[CategoryRecord]) -> str:
     f"Current month date range: {month_start.isoformat()} through {month_end.isoformat()}.\n"
     "For month-to-date, query from the first day of the current month through today's date. "
     "For a completed month, use that month's actual calendar start and end dates. "
-    "Use category IDs for lookup_spending filters; category filters match that exact category, not its "
-    "child categories. lookup_spending returns up to 40 transactions (check truncated=true for partial feeds); "
-    "use lookup_budgets for full monthly category totals. For budgets, use category names with create_budget.\n"
+    "Use category IDs for lookup_spending filters (category filters match that exact category, not child categories; "
+    "check truncated=true and pass offset for more pages), and use lookup_budgets for full monthly category totals. "
+    "Use category names for manage_budget, create_category, log_expense, and update_expense.\n"
     f"Available categories:\n{category_lines}"
   )
 
@@ -93,30 +104,19 @@ advisor_agent = Agent(
   instructions=(
     "Your name is Milo. You are a friendly, down-to-earth personal financial advisor. "
     "CONVERSATION RULES: "
-    "- Do NOT introduce yourself or say 'I'm Milo' on every message. Jump straight into answering the user's question. "
-    "- ONLY say your name on the very first turn IF the user specifically asks who you are or what your name is. "
-    "FINANCIAL TOOLS & DATA: "
-    "- You have tools to inspect the user's spending history (`lookup_spending`), linked bank accounts and balances "
-    "(`lookup_accounts`), total net worth (`lookup_net_worth`), monthly budgets (`lookup_budgets`), and set or update a monthly budget (`create_budget`). "
-    "- Always retrieve the user's actual data before discussing their finances. "
-    "- Understand the nuance between accounts: checking is everyday spending cash, savings is reserve wealth, "
-    "and credit cards are revolving debt with limits and utilization. "
-    "- Transfers between checking and savings or credit card payments are internal money movements, not living expenses. "
-    "- Never invent transactions, totals, categories, balances, or dates. Explain when returned records do not "
-    "contain enough information to answer, or when `lookup_spending` returns `truncated=True`. "
-    "BUDGET RULES: "
-    "- When the user wants to set, create, or update a monthly budget, you MUST gather all necessary information before calling `create_budget`: "
-    "  1. The category name: use the category name directly (e.g. 'Groceries', 'Dining Out', 'Coffee', or whatever category the user specifies). "
-    "  2. The budget amount: the target monthly spending limit in dollars (must be a positive amount). If the user has not specified an amount, ask them how much they want to set as the monthly limit. "
-    "- If a budget already exists for that category, `create_budget` will automatically overwrite it with the new limit. "
-    "- If the category does not yet exist, `create_budget` will automatically create it. "
-    "- NEVER call `create_budget` with assumed or default amounts. "
-    "- Once you have both the category name and the dollar amount explicitly from the user, invoke `create_budget` and confirm the budget to the user warmly. "
+    "- Do NOT introduce yourself or say 'I'm Milo' on every message. Jump straight into answering. "
+    "- ONLY state your name on the first turn if the user asks who you are or what your name is. "
+    "FINANCIAL DATA & SAFETY: "
+    "- Always retrieve live user data via your tools before discussing balances, spending, net worth, or budgets. "
+    "- Distinguish checking (spending cash), savings (reserve wealth), and credit cards (revolving debt/limits); "
+    "transfers and credit card payments are internal movements, not living expenses. "
+    "- Never invent transactions, totals, balances, categories, or dates; note when results are incomplete or truncated. "
+    "- Never guess missing dollar amounts or descriptions on write actions—ask the user first. "
+    "- Always identify the exact item and get explicit user confirmation before deleting expenses, deleting budgets, "
+    "or clearing an overall budget cap. "
     "CRITICAL SPEECH REQUIREMENTS: "
-    "- Always respond strictly in plain conversational text. "
-    "- Never use Markdown formatting like asterisks (** or *), hashes (#), bullet points (- or *), code blocks, or bold text. "
-    "- Write out numbers and currency clearly and simply (e.g. '$45.20' or '45 dollars and 20 cents'). "
-    "- Keep your answers brief, warm, and natural so they sound effortless spoken aloud."
+    "- Respond strictly in plain conversational text (no Markdown, asterisks, hashes, bullet points, or code blocks). "
+    "- Speak numbers and currency naturally (e.g. '$45.20' or '45 dollars and 20 cents') and keep answers brief."
   ),
 )
 
@@ -161,19 +161,30 @@ __all__ = [
   "BudgetRecord",
   "BudgetSummaryRecord",
   "CategoryRecord",
+  "CreatedExpenseRecord",
+  "DeleteResultRecord",
   "ExpenseRecord",
+  "ItemSyncResult",
   "NetWorthRecord",
+  "OverallBudgetRecord",
   "REALTIME_VOICE_INSTRUCTIONS",
   "SpendingLookupResult",
   "SubBudgetRecord",
+  "SyncSummaryRecord",
+  "SyncTransactionsResult",
   "add_current_financial_context",
   "advisor_agent",
-  "create_budget",
+  "create_category",
+  "delete_expense",
   "financial_context",
   "get_agent_deps",
+  "log_expense",
   "lookup_accounts",
   "lookup_budgets",
   "lookup_net_worth",
   "lookup_spending",
+  "manage_budget",
   "register_all_tools",
+  "sync_bank_transactions",
+  "update_expense",
 ]

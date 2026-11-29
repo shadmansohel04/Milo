@@ -2,7 +2,9 @@
 
 from contextlib import asynccontextmanager
 from datetime import date
+import json
 import os
+import time
 import unittest
 
 import httpx
@@ -22,6 +24,7 @@ from conversational_agent.agent import (  # noqa: E402
 )
 from conversational_agent.client import (  # noqa: E402
   LedgerAPIClient,
+  _category_cache,
   close_http_client,
   get_http_client,
 )
@@ -31,14 +34,23 @@ from conversational_agent.models import (  # noqa: E402
   AgentDeps,
   BudgetSummaryRecord,
   CategoryRecord,
+  CreatedExpenseRecord,
+  DeleteResultRecord,
+  ExpenseRecord,
   NetWorthRecord,
   SpendingLookupResult,
+  SyncTransactionsResult,
 )
 from conversational_agent.tools import (  # noqa: E402
+  create_category,
+  delete_expense,
+  log_expense,
   lookup_accounts,
   lookup_budgets,
   lookup_net_worth,
   lookup_spending,
+  sync_bank_transactions,
+  update_expense,
 )
 
 
@@ -325,13 +337,257 @@ class TestLedgerAPIClientAndTools(unittest.IsolatedAsyncioTestCase):
         "lookup_accounts",
         "lookup_net_worth",
         "lookup_budgets",
-        "create_budget",
+        "manage_budget",
+        "create_category",
+        "log_expense",
+        "update_expense",
+        "delete_expense",
+        "sync_bank_transactions",
       },
     )
-    self.assertIn("BUDGET RULES:", instructions)
-    self.assertIn("lookup_net_worth", instructions)
+    self.assertIn("explicit user confirmation", instructions)
     self.assertIn("live spoken voice session", instructions)
+    self.assertNotIn("BUDGET RULES:", instructions)
     self.assertEqual(instructions.count("Available categories:"), 1)
+
+  async def test_create_category_supports_top_level_and_subcategory_and_syncs_cache(self):
+    _category_cache.clear()
+    _category_cache["secret-jwt"] = (
+      time.time(),
+      [CategoryRecord(categoryid=1, parent_categoryid=None, name="Food & Dining")],
+    )
+    seen_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      payload = json.loads(request.content.decode())
+      seen_payloads.append(payload)
+      return httpx.Response(
+        201,
+        json={
+          "categoryid": 12,
+          "parent_categoryid": payload.get("parent_categoryid"),
+          "name": payload["name"],
+          "icon": None,
+          "userid": 5,
+          "is_custom": True,
+        },
+      )
+
+    ctx = _make_ctx(handler)
+    try:
+      created = await create_category(
+        ctx, name="Boba", parent_category_name="food & dining"
+      )
+      self.assertEqual(created.categoryid, 12)
+      self.assertEqual(created.parent_categoryid, 1)
+      self.assertEqual(seen_payloads[0], {"name": "Boba", "parent_categoryid": 1})
+      self.assertIn("Boba", [c.name for c in ctx.deps.categories])
+      _, cached = _category_cache["secret-jwt"]
+      self.assertIn("Boba", [c.name for c in cached])
+
+      # Groceries is already a subcategory (parent_categoryid=1), so 2-level nesting is blocked
+      with self.assertRaises(ModelRetry):
+        await create_category(ctx, name="Organic", parent_category_name="Groceries")
+    finally:
+      _category_cache.clear()
+      await ctx.deps.api._http_client.aclose()
+
+  async def test_log_expense_validation_and_payload(self):
+    seen_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      payload = json.loads(request.content.decode())
+      seen_payloads.append(payload)
+      return httpx.Response(
+        201,
+        json={
+          "expenseid": 77,
+          "categoryid": payload.get("categoryid"),
+          "amount": payload["amount"],
+          "note": payload["note"],
+          "merchant": payload.get("merchant"),
+          "spent_on": payload.get("spent_on", "2026-11-29"),
+        },
+      )
+
+    ctx = _make_ctx(handler)
+    try:
+      with self.assertRaises(ModelRetry):
+        await log_expense(ctx, amount=0, note="Coffee")
+      with self.assertRaises(ModelRetry):
+        await log_expense(ctx, amount=10.0, note="   ")
+      with self.assertRaises(ModelRetry):
+        await log_expense(ctx, amount=10.0, note="Lunch", category_name="Nonexistent")
+
+      created = await log_expense(
+        ctx,
+        amount=14.504,
+        note="Lunch bowl",
+        category_name="groceries",
+        merchant="Chipotle",
+        spent_on=date(2026, 11, 28),
+      )
+      self.assertIsInstance(created, CreatedExpenseRecord)
+      self.assertEqual(created.expenseid, 77)
+      self.assertEqual(
+        seen_payloads[0],
+        {
+          "amount": 14.5,
+          "note": "Lunch bowl",
+          "categoryid": 2,
+          "merchant": "Chipotle",
+          "spent_on": "2026-11-28",
+        },
+      )
+    finally:
+      await ctx.deps.api._http_client.aclose()
+
+  async def test_update_and_delete_expense_guards_and_requests(self):
+    requests_log: list[tuple[str, str, dict | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      payload = json.loads(request.content.decode()) if request.content else None
+      requests_log.append((request.method, request.url.path, payload))
+      if request.method == "PUT":
+        return httpx.Response(
+          200,
+          json={
+            "source": "plaid" if "/plaid/" in request.url.path else "manual",
+            "id": 9,
+            "amount": 25.0,
+            "spent_on": "2026-11-20",
+            "merchant": payload.get("merchant") if payload else "Target",
+            "description": "Groceries run",
+            "categoryid": payload.get("categoryid") if payload else None,
+          },
+        )
+      if request.method == "DELETE":
+        return httpx.Response(200, json={"message": "Expense item deleted successfully"})
+      raise AssertionError(f"Unexpected {request.method} {request.url.path}")
+
+    ctx = _make_ctx(handler)
+    try:
+      # Plaid transactions forbid amount/spent_on edits
+      with self.assertRaises(ModelRetry):
+        await update_expense(ctx, source="plaid", item_id=9, amount=10.0)
+      with self.assertRaises(ModelRetry):
+        await update_expense(ctx, source="plaid", item_id=9, spent_on=date(2026, 11, 1))
+      with self.assertRaises(ModelRetry):
+        await update_expense(ctx, source="manual", item_id=9)
+
+      updated_plaid = await update_expense(
+        ctx,
+        source="plaid",
+        item_id=9,
+        category_name="groceries",
+        merchant="Target",
+      )
+      self.assertIsInstance(updated_plaid, ExpenseRecord)
+      self.assertEqual(
+        requests_log[0],
+        ("PUT", "/expenses/plaid/9", {"categoryid": 2, "merchant": "Target"}),
+      )
+
+      cleared_manual = await update_expense(
+        ctx,
+        source="manual",
+        item_id=12,
+        clear_category=True,
+        amount=18.25,
+      )
+      self.assertIsNone(cleared_manual.categoryid)
+      self.assertEqual(
+        requests_log[1],
+        ("PUT", "/expenses/manual/12", {"categoryid": None, "amount": 18.25}),
+      )
+
+      deleted = await delete_expense(ctx, source="manual", item_id=12)
+      self.assertIsInstance(deleted, DeleteResultRecord)
+      self.assertEqual(requests_log[2], ("DELETE", "/expenses/manual/12", None))
+    finally:
+      await ctx.deps.api._http_client.aclose()
+
+  async def test_sync_bank_transactions_deduplicates_active_items(self):
+    synced_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      if request.method == "GET" and request.url.path == "/plaid/accounts":
+        return httpx.Response(
+          200,
+          json=[
+            {
+              "account_id": "acc_1",
+              "item_id": "item_a",
+              "name": "Checking",
+              "type": "depository",
+              "is_active": True,
+            },
+            {
+              "account_id": "acc_2",
+              "item_id": "item_a",
+              "name": "Savings",
+              "type": "depository",
+              "is_active": True,
+            },
+            {
+              "account_id": "acc_3",
+              "item_id": "item_inactive",
+              "name": "Old Card",
+              "type": "credit",
+              "is_active": False,
+            },
+            {
+              "account_id": "acc_4",
+              "item_id": "item_b",
+              "name": "Sapphire",
+              "type": "credit",
+              "is_active": True,
+            },
+          ],
+        )
+      if request.method == "POST" and request.url.path.startswith("/plaid/items/"):
+        synced_paths.append(request.url.path)
+        return httpx.Response(
+          200,
+          json={
+            "accounts_imported": 0,
+            "transactions_added": 3,
+            "transactions_updated": 1,
+            "transactions_removed": 0,
+            "status": "success",
+            "failure_reason": None,
+          },
+        )
+      raise AssertionError(f"Unexpected {request.method} {request.url.path}")
+
+    ctx = _make_ctx(handler)
+    try:
+      result = await sync_bank_transactions(ctx)
+      self.assertIsInstance(result, SyncTransactionsResult)
+      self.assertEqual(
+        synced_paths,
+        ["/plaid/items/item_a/sync", "/plaid/items/item_b/sync"],
+      )
+      self.assertEqual(result.total_added, 6)
+      self.assertEqual(result.total_updated, 2)
+    finally:
+      await ctx.deps.api._http_client.aclose()
+
+  async def test_lookup_spending_supports_offset_pagination(self):
+    seen_params: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+      seen_params.append(dict(request.url.params))
+      return httpx.Response(200, json=[])
+
+    ctx = _make_ctx(handler)
+    try:
+      with self.assertRaises(ModelRetry):
+        await lookup_spending(ctx, offset=-1)
+      await lookup_spending(ctx, offset=40)
+      self.assertEqual(seen_params, [{"limit": "41", "offset": "40"}])
+    finally:
+      await ctx.deps.api._http_client.aclose()
 
   async def test_advisor_agent_run_executes_tool_with_instructions(self):
     called_paths: list[str] = []

@@ -1,30 +1,50 @@
-"""Agent tools – one tool per file, all registered via register_all_tools()."""
+"""Agent tools – one intent-oriented tool per file, registered via register_all_tools()."""
 
 from typing import Any
 
 from pydantic_ai import Agent
 
 from conversational_agent.models import AgentDeps
-from conversational_agent.tools.create_budget import create_budget
+from conversational_agent.tools.create_category import create_category
+from conversational_agent.tools.delete_expense import delete_expense
+from conversational_agent.tools.log_expense import log_expense
 from conversational_agent.tools.lookup_accounts import lookup_accounts
 from conversational_agent.tools.lookup_budgets import lookup_budgets
 from conversational_agent.tools.lookup_net_worth import lookup_net_worth
 from conversational_agent.tools.lookup_spending import lookup_spending
+from conversational_agent.tools.manage_budget import manage_budget
+from conversational_agent.tools.sync_bank_transactions import sync_bank_transactions
+from conversational_agent.tools.update_expense import update_expense
 
 __all__ = [
-  "create_budget",
-  "lookup_spending",
+  "create_category",
+  "delete_expense",
+  "log_expense",
   "lookup_accounts",
-  "lookup_net_worth",
   "lookup_budgets",
+  "lookup_net_worth",
+  "lookup_spending",
+  "manage_budget",
   "register_all_tools",
+  "sync_bank_transactions",
+  "update_expense",
 ]
+
+ALL_TOOLS = (
+  lookup_spending,
+  lookup_accounts,
+  lookup_net_worth,
+  lookup_budgets,
+  manage_budget,
+  create_category,
+  log_expense,
+  update_expense,
+  delete_expense,
+  sync_bank_transactions,
+)
 
 
 def register_all_tools(agent: Agent[AgentDeps, Any]) -> None:
   """Register every tool function with the given pydantic-ai Agent."""
-  agent.tool(lookup_spending)
-  agent.tool(lookup_accounts)
-  agent.tool(lookup_net_worth)
-  agent.tool(lookup_budgets)
-  agent.tool(create_budget)
+  for tool_fn in ALL_TOOLS:
+    agent.tool(tool_fn)

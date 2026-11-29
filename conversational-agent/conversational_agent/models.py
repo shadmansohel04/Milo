@@ -12,14 +12,20 @@ if TYPE_CHECKING:
 
 __all__ = [
   "ExpenseRecord",
+  "CreatedExpenseRecord",
+  "DeleteResultRecord",
   "SpendingLookupResult",
   "AccountRecord",
   "NetWorthRecord",
   "CategoryRecord",
   "BudgetRecord",
+  "OverallBudgetRecord",
   "SubBudgetRecord",
   "BudgetGroupRecord",
   "BudgetSummaryRecord",
+  "SyncSummaryRecord",
+  "ItemSyncResult",
+  "SyncTransactionsResult",
   "AgentDeps",
 ]
 
@@ -47,6 +53,19 @@ class ExpenseRecord(BaseModel):
   account_subtype: str | None = None
 
 
+class CreatedExpenseRecord(BaseModel):
+  expenseid: int
+  categoryid: int | None = None
+  amount: float
+  note: str
+  merchant: str | None = None
+  spent_on: date
+
+
+class DeleteResultRecord(BaseModel):
+  message: str
+
+
 class SpendingLookupResult(BaseModel):
   expenses: list[ExpenseRecord]
   count: int
@@ -56,6 +75,7 @@ class SpendingLookupResult(BaseModel):
 
 class AccountRecord(BaseModel):
   account_id: str
+  item_id: str | None = None
   name: str
   official_name: str | None = None
   type: str
@@ -81,8 +101,11 @@ class NetWorthRecord(BaseModel):
 
 class CategoryRecord(BaseModel):
   categoryid: int
-  parent_categoryid: int | None
+  parent_categoryid: int | None = None
   name: str
+  icon: str | None = None
+  userid: int = 0
+  is_custom: bool = False
 
 
 class BudgetRecord(BaseModel):
@@ -94,6 +117,10 @@ class BudgetRecord(BaseModel):
   amount: float
   spent: float
   remaining: float
+
+
+class OverallBudgetRecord(BaseModel):
+  monthly_budget: float | None = None
 
 
 class SubBudgetRecord(BaseModel):
@@ -126,6 +153,26 @@ class BudgetSummaryRecord(BaseModel):
   uncategorized_spent: float
   days_remaining: int
   groups: list[BudgetGroupRecord]
+
+
+class SyncSummaryRecord(BaseModel):
+  accounts_imported: int = 0
+  transactions_added: int = 0
+  transactions_updated: int = 0
+  transactions_removed: int = 0
+  status: str
+  failure_reason: str | None = None
+
+
+class ItemSyncResult(SyncSummaryRecord):
+  item_id: str
+
+
+class SyncTransactionsResult(BaseModel):
+  items: list[ItemSyncResult]
+  total_added: int
+  total_updated: int
+  total_removed: int
 
 
 @dataclass(frozen=True)

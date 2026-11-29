@@ -124,6 +124,10 @@ class LedgerAPIClient:
           response = await client.get(url, headers=self._headers, params=params)
         elif method == "POST":
           response = await client.post(url, headers=self._headers, json=json)
+        elif method == "PUT":
+          response = await client.put(url, headers=self._headers, json=json)
+        elif method == "DELETE":
+          response = await client.delete(url, headers=self._headers)
         else:
           response = await client.request(
             method, url, headers=self._headers, params=params, json=json
@@ -197,6 +201,24 @@ class LedgerAPIClient:
   ) -> T:
     """Execute a POST request and validate the JSON response against adapter."""
     return await self._request_validated("POST", path, adapter, json=json)
+
+  async def put(
+    self,
+    path: str,
+    adapter: TypeAdapter[T],
+    *,
+    json: Any = None,
+  ) -> T:
+    """Execute a PUT request and validate the JSON response against adapter."""
+    return await self._request_validated("PUT", path, adapter, json=json)
+
+  async def delete(
+    self,
+    path: str,
+    adapter: TypeAdapter[T],
+  ) -> T:
+    """Execute a DELETE request and validate the JSON response against adapter."""
+    return await self._request_validated("DELETE", path, adapter)
 
   async def fetch_categories(self) -> list[CategoryRecord]:
     """Fetch user categories from /categories with 404 fallback to /expenses/categories."""
