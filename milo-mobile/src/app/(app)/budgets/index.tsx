@@ -392,8 +392,6 @@ export default function BudgetsScreen() {
         visible={modalVisible}
         budget={modalItem}
         existingBudgetCategoryIds={existingBudgetCategoryIds}
-        overallBudget={summary?.overall_budget ?? null}
-        unallocatedBudget={summary?.unallocated_budget ?? null}
         onClose={() => setModalVisible(false)}
         onSuccess={() => void fetchBudgets()}
       />

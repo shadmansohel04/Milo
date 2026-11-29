@@ -37,7 +37,6 @@ import {
   updateBudgetRules,
 } from '@/services/budgets-api';
 import { sortCategoriesByPriority } from '@/utils/category-priority';
-import { formatMoney } from './format';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -66,8 +65,6 @@ interface Props {
   visible: boolean;
   budget?: BudgetModalItem | null;
   existingBudgetCategoryIds?: Set<number>;
-  overallBudget?: number | null;
-  unallocatedBudget?: number | null;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -81,8 +78,6 @@ function BudgetModalContent({
   visible,
   budget,
   existingBudgetCategoryIds = new Set(),
-  overallBudget = null,
-  unallocatedBudget = null,
   onClose,
   onSuccess,
 }: Props) {
@@ -155,18 +150,6 @@ function BudgetModalContent({
     if (!q) return prioritizedCategories;
     return prioritizedCategories.filter((c) => c.name.toLowerCase().includes(q));
   }, [prioritizedCategories, searchQuery]);
-
-  const unallocatedCap = useMemo(() => {
-    if (overallBudget === null || overallBudget <= 0 || unallocatedBudget === null) {
-      return null;
-    }
-    const raw = isEditing ? unallocatedBudget + (budget?.amount ?? 0) : unallocatedBudget;
-    return Math.max(0, Math.round(raw * 100) / 100);
-  }, [overallBudget, unallocatedBudget, isEditing, budget?.amount]);
-
-  const parsedAmount = parseFloat(amount.replace(/[^0-9.]/g, ''));
-  const isOverCap =
-    unallocatedCap !== null && !isNaN(parsedAmount) && parsedAmount > unallocatedCap;
 
   const handleSave = async () => {
     Keyboard.dismiss();
@@ -435,19 +418,7 @@ function BudgetModalContent({
                 )}
 
                 <View style={styles.section}>
-                  <View style={styles.sectionHeaderRow}>
-                    <Text style={styles.fieldLabel}>Monthly Limit</Text>
-                    {unallocatedCap !== null && (
-                      <Text
-                        style={[
-                          styles.unallocatedHint,
-                          isOverCap && styles.unallocatedHintOver,
-                        ]}
-                      >
-                        {formatMoney(unallocatedCap)} {isEditing ? 'cap' : 'unallocated'}
-                      </Text>
-                    )}
-                  </View>
+                  <Text style={styles.fieldLabel}>Monthly Limit</Text>
                   <View style={styles.amountInputContainer}>
                     <Text style={styles.currencyPrefix}>$</Text>
                     <TextInput
@@ -643,14 +614,6 @@ const createStyles = (colors: ThemeColors) =>
       color: colors.onSurfaceVariant,
       textTransform: 'uppercase',
       letterSpacing: 0.6,
-    },
-    unallocatedHint: {
-      ...typography.labelSm,
-      color: colors.onSurfaceVariant,
-      ...tabularNums,
-    },
-    unallocatedHintOver: {
-      color: colors.warning,
     },
     newCategoryLink: {
       flexDirection: 'row',
