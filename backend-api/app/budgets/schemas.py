@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -15,6 +16,21 @@ class BudgetUpdate(BaseModel):
 	model_config = ConfigDict(extra="forbid")
 
 	amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+
+
+class BudgetRulesUpdate(BaseModel):
+	model_config = ConfigDict(extra="forbid")
+
+	flexibility: Literal["protected", "semi_flexible", "elastic"] | None = None
+	min_floor: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+
+	@model_validator(mode="after")
+	def check_at_least_one_field(self) -> "BudgetRulesUpdate":
+		if "flexibility" not in self.model_fields_set and "min_floor" not in self.model_fields_set:
+			raise ValueError("Provide at least one field to update: flexibility or min_floor")
+		if "flexibility" in self.model_fields_set and self.flexibility is None:
+			raise ValueError("flexibility cannot be null")
+		return self
 
 
 class BudgetUpsert(BaseModel):
@@ -39,6 +55,10 @@ class BudgetResponse(BaseModel):
 	name: str
 	icon: str | None
 	amount: float
+	baseline_limit: float | None = None
+	adjustment: float = 0.0
+	flexibility: str = "elastic"
+	min_floor: float | None = None
 	spent: float
 	remaining: float  # negative when over budget
 
@@ -59,6 +79,10 @@ class BudgetGroupResponse(BaseModel):
 	icon: str | None
 	spent: float
 	limit: float
+	baseline_limit: float | None = None
+	adjustment: float = 0.0
+	flexibility: str = "elastic"
+	min_floor: float | None = None
 	children: list[SubBudgetResponse]
 
 
@@ -83,4 +107,3 @@ class OverallBudgetUpdate(BaseModel):
 
 class OverallBudgetResponse(BaseModel):
 	monthly_budget: float | None
-

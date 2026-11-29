@@ -1,7 +1,7 @@
 """Shared Pydantic models used across the agent and its tools."""
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 import httpx
@@ -23,6 +23,11 @@ __all__ = [
   "SubBudgetRecord",
   "BudgetGroupRecord",
   "BudgetSummaryRecord",
+  "BudgetTransferRecord",
+  "ActionableCutHintRecord",
+  "HealingProposalRecord",
+  "BaselineRecommendationRecord",
+  "HealingOverviewRecord",
   "SyncSummaryRecord",
   "ItemSyncResult",
   "SyncTransactionsResult",
@@ -115,6 +120,10 @@ class BudgetRecord(BaseModel):
   name: str
   icon: str | None = None
   amount: float
+  baseline_limit: float | None = None
+  adjustment: float = 0.0
+  flexibility: str = "elastic"
+  min_floor: float | None = None
   spent: float
   remaining: float
 
@@ -139,7 +148,72 @@ class BudgetGroupRecord(BaseModel):
   icon: str | None = None
   spent: float
   limit: float
+  baseline_limit: float | None = None
+  adjustment: float = 0.0
+  flexibility: str = "elastic"
+  min_floor: float | None = None
   children: list[SubBudgetRecord]
+
+
+class BudgetTransferRecord(BaseModel):
+  id: int
+  from_categoryid: int | None = None
+  from_category_name: str | None = None
+  from_icon: str | None = None
+  to_categoryid: int
+  to_category_name: str
+  amount: float
+  strategy: str
+
+
+class ActionableCutHintRecord(BaseModel):
+  categoryid: int
+  category_name: str
+  cut_amount: float
+  old_daily_allowance: float
+  new_daily_allowance: float
+  discretionary_label: str
+  avg_discretionary_ticket: float | None = None
+  suggested_skips: int | None = None
+  essential_spend: float = 0.0
+
+
+class HealingProposalRecord(BaseModel):
+  id: int
+  month: date
+  target_categoryid: int
+  target_category_name: str
+  target_icon: str | None = None
+  status: str
+  deficit_snapshot: float
+  covered_amount: float
+  shortfall_amount: float
+  shock_type: str
+  coaching_text: str
+  trigger_merchants: list[str] = []
+  actionable_cuts: list[ActionableCutHintRecord] = []
+  transfers: list[BudgetTransferRecord] = []
+  created_at: datetime
+  applied_at: datetime | None = None
+  reverted_at: datetime | None = None
+
+
+class BaselineRecommendationRecord(BaseModel):
+  categoryid: int
+  category_name: str
+  direction: str
+  current_baseline: float
+  historical_median_spend: float
+  suggested_baseline: float
+  completed_months_analyzed: int
+  message: str
+
+
+class HealingOverviewRecord(BaseModel):
+  month: date
+  proposals: list[HealingProposalRecord]
+  applied_proposals: list[HealingProposalRecord]
+  baseline_recommendations: list[BaselineRecommendationRecord]
 
 
 class BudgetSummaryRecord(BaseModel):

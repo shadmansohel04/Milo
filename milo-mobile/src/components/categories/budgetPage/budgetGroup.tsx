@@ -27,7 +27,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { selectionHaptic } from '@/utils/haptics';
 import PressableScale from '@/components/shared/PressableScale';
 import ProgressBar from '@/components/categories/budgetPage/progressBar';
-import { BudgetGroupData } from '@/services/budgets-api';
+import { BudgetFlexibility, BudgetGroupData } from '@/services/budgets-api';
 import { formatMoney, percent } from '@/components/categories/budgetPage/format';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -39,6 +39,9 @@ export interface BudgetEditItem {
   categoryid: number;
   name: string;
   amount: number;
+  baseline_limit?: number | null;
+  flexibility?: BudgetFlexibility;
+  min_floor?: number | null;
   icon?: string | null;
 }
 
@@ -107,9 +110,41 @@ export default function BudgetGroup({ group, onEditBudget, onAddBudget }: Props)
                 color={isOver ? colors.errorText : colors.primary}
               />
             </View>
-            <Text style={styles.title} numberOfLines={1}>
-              {group.name}
-            </Text>
+            <View style={styles.titleBlock}>
+              <Text style={styles.title} numberOfLines={1}>
+                {group.name}
+              </Text>
+              {(group.adjustment !== undefined && group.adjustment !== 0) ||
+              group.flexibility === 'protected' ? (
+                <View style={styles.metaBadgeRow}>
+                  {group.flexibility === 'protected' && (
+                    <View style={styles.protectedPill}>
+                      <MaterialIcons name="lock-outline" size={11} color={colors.outline} />
+                      <Text style={styles.protectedPillText}>Protected</Text>
+                    </View>
+                  )}
+                  {group.adjustment !== undefined && group.adjustment !== 0 && (
+                    <View
+                      style={[
+                        styles.adjustPill,
+                        group.adjustment > 0 ? styles.adjustPillPositive : styles.adjustPillTrimmed,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.adjustPillText,
+                          { color: group.adjustment > 0 ? colors.positive : colors.warning },
+                        ]}
+                      >
+                        {group.adjustment > 0
+                          ? `+${formatMoney(group.adjustment)} healed`
+                          : `−${formatMoney(Math.abs(group.adjustment))} shared`}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              ) : null}
+            </View>
           </View>
 
           <View style={styles.rightWrap}>
@@ -131,7 +166,10 @@ export default function BudgetGroup({ group, onEditBudget, onAddBudget }: Props)
                     budgetid: group.budgetid!,
                     categoryid: group.id,
                     name: group.name,
-                    amount: group.limit,
+                    amount: group.baseline_limit ?? group.limit,
+                    baseline_limit: group.baseline_limit,
+                    flexibility: group.flexibility,
+                    min_floor: group.min_floor,
                     icon: group.icon,
                   });
                 }}
@@ -230,6 +268,47 @@ const createStyles = (colors: ThemeColors) =>
       ...typography.titleSm,
       color: colors.onSurface,
       flexShrink: 1,
+    },
+    titleBlock: {
+      flex: 1,
+      minWidth: 0,
+      gap: 3,
+    },
+    metaBadgeRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: 6,
+    },
+    protectedPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      backgroundColor: colors.surfaceContainerHigh,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: borderRadius.sm,
+    },
+    protectedPillText: {
+      ...typography.labelSm,
+      color: colors.outline,
+      fontSize: 10,
+    },
+    adjustPill: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: borderRadius.sm,
+    },
+    adjustPillPositive: {
+      backgroundColor: colors.positiveMuted,
+    },
+    adjustPillTrimmed: {
+      backgroundColor: colors.warningMuted,
+    },
+    adjustPillText: {
+      ...typography.labelSm,
+      fontSize: 10,
+      ...tabularNums,
     },
     rightWrap: {
       flexDirection: 'row',

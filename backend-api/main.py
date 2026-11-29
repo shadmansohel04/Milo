@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.expenses.routes import router as expenses_router
 from app.plaid.errors import register_plaid_error_handlers
 from app.plaid.router import router as plaid_router
+from app.budgets.healing import healing_router
 from app.budgets.routes import router as budgets_router
 from app.category.routes import router as category_router
 from app.chat.routes import router as chat_router
@@ -34,6 +35,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(expenses_router)
 app.include_router(plaid_router)
+app.include_router(healing_router)
 app.include_router(budgets_router)
 app.include_router(category_router)
 app.include_router(chat_router)

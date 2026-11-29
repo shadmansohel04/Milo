@@ -8,6 +8,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { spacing, type ThemeColors } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import ChatAmbientBackground from '@/components/chat/ChatAmbientBackground';
@@ -22,6 +23,8 @@ import type { ChatMessage } from '@/components/chat/types';
 export default function MiloChatScreen() {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const { prompt } = useLocalSearchParams<{ prompt?: string }>();
+  const lastHandledPromptRef = useRef<string | null>(null);
 
   const {
     messages,
@@ -31,6 +34,14 @@ export default function MiloChatScreen() {
     clearMessages,
     handleAction,
   } = useChat();
+
+  useEffect(() => {
+    const incoming = typeof prompt === 'string' ? prompt.trim() : '';
+    if (incoming && incoming !== lastHandledPromptRef.current && !isGenerating) {
+      lastHandledPromptRef.current = incoming;
+      void sendMessage(incoming);
+    }
+  }, [prompt, isGenerating, sendMessage]);
 
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const flatListRef = useRef<FlatList<ChatMessage>>(null);

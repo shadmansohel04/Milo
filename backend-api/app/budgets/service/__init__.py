@@ -14,6 +14,7 @@ from app.budgets.service.mutations import (
 	get_user_overall_budget,
 	set_user_overall_budget,
 	update_budget,
+	update_budget_rules,
 	upsert_budget,
 )
 from app.budgets.service.reporting import (
@@ -40,6 +41,7 @@ __all__ = [
 	"list_budgets",
 	"set_user_overall_budget",
 	"update_budget",
+	"update_budget_rules",
 	"upsert_budget",
 	"_fetch_budgets",
 	"_spend_subquery",

@@ -13,12 +13,14 @@ from app.budgets.service.spend import (
 	_spend_subquery,
 	_uncategorized_spent,
 )
-from app.category.models import Category
 
 
 def _to_item(row: Mapping[str, Any]) -> dict[str, Any]:
 	"""Convert a database query row mapping to a response dict."""
 	amount: Decimal = row["amount"]
+	baseline: Decimal = row.get("baseline_limit", amount)
+	adjustment: Decimal = row.get("adjustment", Decimal(0))
+	min_floor = row.get("min_floor")
 	spent: Decimal = row["spent"]
 	return {
 		"budgetid": row["budgetid"],
@@ -27,6 +29,10 @@ def _to_item(row: Mapping[str, Any]) -> dict[str, Any]:
 		"name": row["name"],
 		"icon": row["icon"],
 		"amount": float(amount),
+		"baseline_limit": float(baseline),
+		"adjustment": float(adjustment),
+		"flexibility": row.get("flexibility", "elastic"),
+		"min_floor": float(min_floor) if min_floor is not None else None,
 		"spent": float(spent),
 		"remaining": float(amount - spent),
 	}
@@ -40,13 +46,21 @@ def _build_groups(
 	groups: list[dict[str, Any]] = []
 	for row in rows:
 		cid = row["categoryid"]
+		limit = row["amount"]
+		baseline = row.get("baseline_limit", limit)
+		adjustment = row.get("adjustment", Decimal(0))
+		min_floor = row.get("min_floor")
 		groups.append({
 			"id": cid,
 			"budgetid": row["budgetid"],
 			"name": row["name"],
 			"icon": row["icon"],
 			"spent": row["spent"],
-			"limit": row["amount"],
+			"limit": limit,
+			"baseline_limit": baseline if row["budgetid"] is not None else None,
+			"adjustment": adjustment,
+			"flexibility": row.get("flexibility", "elastic"),
+			"min_floor": min_floor,
 			"children": subcategories.get(cid, []),
 		})
 	return sorted(groups, key=lambda g: g["name"])
@@ -54,10 +68,15 @@ def _build_groups(
 
 def _group_out(group: dict[str, Any]) -> dict[str, Any]:
 	"""Format a group structure with float numeric fields for schema validation."""
+	baseline = group.get("baseline_limit")
+	min_floor = group.get("min_floor")
 	return {
 		**group,
 		"spent": float(group["spent"]),
 		"limit": float(group["limit"]),
+		"baseline_limit": float(baseline) if baseline is not None else None,
+		"adjustment": float(group.get("adjustment", Decimal(0))),
+		"min_floor": float(min_floor) if min_floor is not None else None,
 		"children": [
 			{**c, "spent": float(c["spent"]), "limit": float(c["limit"])}
 			for c in group["children"]
@@ -129,4 +148,3 @@ async def list_budgets(
 		"days_remaining": days_remaining,
 		"groups": [_group_out(g) for g in groups],
 	}
-

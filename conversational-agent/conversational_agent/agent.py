@@ -17,10 +17,13 @@ from conversational_agent.models import (
   BudgetGroupRecord,
   BudgetRecord,
   BudgetSummaryRecord,
+  BudgetTransferRecord,
   CategoryRecord,
   CreatedExpenseRecord,
   DeleteResultRecord,
   ExpenseRecord,
+  HealingOverviewRecord,
+  HealingProposalRecord,
   ItemSyncResult,
   NetWorthRecord,
   OverallBudgetRecord,
@@ -28,6 +31,8 @@ from conversational_agent.models import (
   SubBudgetRecord,
   SyncSummaryRecord,
   SyncTransactionsResult,
+  ActionableCutHintRecord,
+  BaselineRecommendationRecord,
 )
 from conversational_agent.tools import (
   create_category,
@@ -35,9 +40,11 @@ from conversational_agent.tools import (
   log_expense,
   lookup_accounts,
   lookup_budgets,
+  lookup_healing_proposals,
   lookup_net_worth,
   lookup_spending,
   manage_budget,
+  manage_healing_proposal,
   register_all_tools,
   sync_bank_transactions,
   update_expense,
@@ -121,6 +128,9 @@ advisor_agent = Agent(
     "- ONLY state your name on the first turn if the user asks who you are or what your name is. "
     "FINANCIAL DATA & SAFETY: "
     "- Always retrieve live user data via your tools before discussing balances, spending, net worth, or budgets. "
+    "- When a category is over budget or the user asks about rebalancing/healing budgets, check lookup_healing_proposals "
+    "to share concrete trade-offs (such as chronic surplus or cutting discretionary dining out) and get explicit user "
+    "confirmation before applying or reverting a healing proposal via manage_healing_proposal. "
     "- Distinguish checking (spending cash), savings (reserve wealth), and credit cards (revolving debt/limits); "
     "transfers and credit card payments are internal movements, not living expenses. "
     "- Never invent transactions, totals, balances, categories, or dates; note when results are incomplete or truncated. "
@@ -173,10 +183,15 @@ __all__ = [
   "BudgetGroupRecord",
   "BudgetRecord",
   "BudgetSummaryRecord",
+  "BudgetTransferRecord",
+  "ActionableCutHintRecord",
+  "BaselineRecommendationRecord",
   "CategoryRecord",
   "CreatedExpenseRecord",
   "DeleteResultRecord",
   "ExpenseRecord",
+  "HealingOverviewRecord",
+  "HealingProposalRecord",
   "ItemSyncResult",
   "NetWorthRecord",
   "OverallBudgetRecord",
@@ -195,9 +210,11 @@ __all__ = [
   "log_expense",
   "lookup_accounts",
   "lookup_budgets",
+  "lookup_healing_proposals",
   "lookup_net_worth",
   "lookup_spending",
   "manage_budget",
+  "manage_healing_proposal",
   "register_all_tools",
   "sync_bank_transactions",
   "update_expense",

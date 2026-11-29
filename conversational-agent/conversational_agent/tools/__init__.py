@@ -10,9 +10,11 @@ from conversational_agent.tools.delete_expense import delete_expense
 from conversational_agent.tools.log_expense import log_expense
 from conversational_agent.tools.lookup_accounts import lookup_accounts
 from conversational_agent.tools.lookup_budgets import lookup_budgets
+from conversational_agent.tools.lookup_healing_proposals import lookup_healing_proposals
 from conversational_agent.tools.lookup_net_worth import lookup_net_worth
 from conversational_agent.tools.lookup_spending import lookup_spending
 from conversational_agent.tools.manage_budget import manage_budget
+from conversational_agent.tools.manage_healing_proposal import manage_healing_proposal
 from conversational_agent.tools.sync_bank_transactions import sync_bank_transactions
 from conversational_agent.tools.update_expense import update_expense
 
@@ -22,9 +24,11 @@ __all__ = [
   "log_expense",
   "lookup_accounts",
   "lookup_budgets",
+  "lookup_healing_proposals",
   "lookup_net_worth",
   "lookup_spending",
   "manage_budget",
+  "manage_healing_proposal",
   "register_all_tools",
   "sync_bank_transactions",
   "update_expense",
@@ -35,7 +39,9 @@ ALL_TOOLS = (
   lookup_accounts,
   lookup_net_worth,
   lookup_budgets,
+  lookup_healing_proposals,
   manage_budget,
+  manage_healing_proposal,
   create_category,
   log_expense,
   update_expense,

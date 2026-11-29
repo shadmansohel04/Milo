@@ -1,10 +1,11 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import CurrentUser
+from app.budgets.healing import schedule_healing_for_user
 from app.category.schemas import CategoryResponse
 from app.category.service import list_categories
 from app.db.database import get_db
@@ -40,6 +41,7 @@ async def post_expense(
 	expense_data: ExpenseCreate,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> ExpenseResponse:
 	try:
 		expense = await create_expense(db, current_user.userid, expense_data)
@@ -48,6 +50,8 @@ async def post_expense(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Category not found",
 		)
+	if expense.amount > 0 and expense.categoryid is not None:
+		schedule_healing_for_user(background_tasks, db, current_user.userid)
 	return ExpenseResponse.model_validate(expense)
 
 
@@ -93,6 +97,7 @@ async def update_expense(
 	expense_data: ExpenseUpdate,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> ExpenseFeedItem:
 	if source not in ("manual", "plaid"):
 		raise HTTPException(
@@ -119,6 +124,7 @@ async def update_expense(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Expense item not found",
 		)
+	schedule_healing_for_user(background_tasks, db, current_user.userid)
 	return ExpenseFeedItem.model_validate(updated)
 
 
@@ -128,6 +134,7 @@ async def delete_expense(
 	item_id: int,
 	current_user: CurrentUser,
 	db: Annotated[AsyncSession, Depends(get_db)],
+	background_tasks: BackgroundTasks,
 ) -> None:
 	if source not in ("manual", "plaid"):
 		raise HTTPException(
@@ -141,4 +148,5 @@ async def delete_expense(
 			status_code=status.HTTP_404_NOT_FOUND,
 			detail="Expense item not found",
 		)
+	schedule_healing_for_user(background_tasks, db, current_user.userid)
 	return DeleteResponse(message="Expense item deleted successfully")

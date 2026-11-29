@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import CurrentUser
+from app.budgets.healing import schedule_healing_for_user
 from app.db.database import get_db
 from app.plaid.schemas import (
   LinkTokenResponse,
@@ -44,6 +45,7 @@ async def post_public_token_exchange(
   exchange_data: PublicTokenExchangeRequest,
   current_user: CurrentUser,
   db: Annotated[AsyncSession, Depends(get_db)],
+  background_tasks: BackgroundTasks,
 ) -> PublicTokenExchangeResponse:
   item_id = await exchange_public_token(
     db,
@@ -53,6 +55,12 @@ async def post_public_token_exchange(
 
   try:
     sync_summary = await sync_plaid_item(db, item_id, current_user.userid)
+    if sync_summary.status == "success" and (
+      sync_summary.transactions_added
+      + sync_summary.transactions_updated
+      + sync_summary.transactions_removed
+    ) > 0:
+      schedule_healing_for_user(background_tasks, db, current_user.userid)
   except (
     PlaidAccessTokenDecryptionError,
     PlaidEncryptionConfigurationError,

@@ -2,12 +2,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Mapping
 
-from sqlalchemy import and_, func, or_, select, union_all
+from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.selectable import Subquery
 
-from app.budgets.models import Budget
+from app.budgets.models import Budget, BudgetTransfer, HealingProposal
 from app.category.models import Category
 from app.expenses.models import Expense
 from app.plaid.models import (
@@ -61,6 +61,49 @@ def _spend_subquery(user_id: int, start: date, end: date) -> Subquery:
 	return union_all(manual, plaid).subquery("spend")
 
 
+def _applied_adjustments_subquery(user_id: int, month_start: date) -> Subquery:
+	"""Net applied budget transfer delta per category for `month_start`."""
+	incoming = (
+		select(
+			BudgetTransfer.to_categoryid.label("categoryid"),
+			BudgetTransfer.to_category_userid.label("category_userid"),
+			BudgetTransfer.amount.label("delta"),
+		)
+		.join(HealingProposal, BudgetTransfer.proposal_id == HealingProposal.id)
+		.where(
+			BudgetTransfer.userid == user_id,
+			BudgetTransfer.month == month_start,
+			HealingProposal.status == "applied",
+		)
+	)
+
+	outgoing = (
+		select(
+			BudgetTransfer.from_categoryid.label("categoryid"),
+			BudgetTransfer.from_category_userid.label("category_userid"),
+			(-BudgetTransfer.amount).label("delta"),
+		)
+		.join(HealingProposal, BudgetTransfer.proposal_id == HealingProposal.id)
+		.where(
+			BudgetTransfer.userid == user_id,
+			BudgetTransfer.month == month_start,
+			BudgetTransfer.from_categoryid.is_not(None),
+			HealingProposal.status == "applied",
+		)
+	)
+
+	combined = union_all(incoming, outgoing).subquery("raw_adjustments")
+	return (
+		select(
+			combined.c.categoryid.label("categoryid"),
+			combined.c.category_userid.label("category_userid"),
+			func.coalesce(func.sum(combined.c.delta), Decimal(0)).label("adjustment"),
+		)
+		.group_by(combined.c.categoryid, combined.c.category_userid)
+		.subquery("applied_adjustments")
+	)
+
+
 async def _fetch_budgets(
 	db: AsyncSession,
 	user_id: int,
@@ -68,7 +111,7 @@ async def _fetch_budgets(
 	end: date,
 	budgetid: int | None = None,
 ) -> list[Mapping[str, Any]]:
-	"""Fetch parent category budget rows along with aggregate spending for the given date range.
+	"""Fetch parent category budget rows along with aggregate spending and monthly adjustments.
 
 	A parent category aggregates spending in its own category plus its direct subcategories.
 	When budgetid is None, all budgeted categories plus unbudgeted categories with active spending
@@ -76,12 +119,32 @@ async def _fetch_budgets(
 	"""
 	child = aliased(Category)
 	spend = _spend_subquery(user_id, start, end)
+	adjustments = _applied_adjustments_subquery(user_id, start)
+
+	baseline_expr = func.coalesce(Budget.amount, Decimal(0))
+	adjustment_expr = case(
+		(Budget.budgetid.is_not(None), func.coalesce(adjustments.c.adjustment, Decimal(0))),
+		else_=Decimal(0),
+	)
+	effective_expr = case(
+		(
+			Budget.budgetid.is_not(None),
+			func.greatest(Decimal(0), baseline_expr + adjustment_expr),
+		),
+		else_=Decimal(0),
+	)
 
 	statement = (
 		select(
 			Budget.budgetid,
 			Category.categoryid,
-			func.coalesce(Budget.amount, Decimal(0)).label("amount"),
+			Category.userid.label("category_userid"),
+			Category.plaid_code,
+			effective_expr.label("amount"),
+			baseline_expr.label("baseline_limit"),
+			adjustment_expr.label("adjustment"),
+			func.coalesce(Budget.flexibility, "elastic").label("flexibility"),
+			Budget.min_floor,
 			Category.parent_categoryid,
 			Category.name,
 			Category.icon,
@@ -94,6 +157,13 @@ async def _fetch_budgets(
 				Budget.categoryid == Category.categoryid,
 				Budget.category_userid == Category.userid,
 				Budget.userid == user_id,
+			),
+		)
+		.outerjoin(
+			adjustments,
+			and_(
+				adjustments.c.categoryid == Category.categoryid,
+				adjustments.c.category_userid == Category.userid,
 			),
 		)
 		.outerjoin(
@@ -121,7 +191,11 @@ async def _fetch_budgets(
 			Budget.budgetid,
 			Category.categoryid,
 			Category.userid,
+			Category.plaid_code,
 			Budget.amount,
+			Budget.flexibility,
+			Budget.min_floor,
+			adjustments.c.adjustment,
 			Category.parent_categoryid,
 			Category.name,
 			Category.icon,
@@ -224,4 +298,3 @@ async def _fetch_parents(
 
 	result = await db.scalars(statement)
 	return {category.categoryid: category for category in result.all()}
-

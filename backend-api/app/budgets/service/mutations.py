@@ -6,8 +6,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.budgets.healing.defaults import default_flexibility_for_plaid_code
 from app.budgets.models import Budget
-from app.budgets.schemas import BudgetCreate, BudgetUpdate, BudgetUpsert
+from app.budgets.schemas import (
+	BudgetCreate,
+	BudgetRulesUpdate,
+	BudgetUpdate,
+	BudgetUpsert,
+)
 from app.budgets.service.exceptions import (
 	BudgetExistsError,
 	CategoryNotFoundError,
@@ -72,6 +78,7 @@ async def create_budget(
 			categoryid=category.categoryid,
 			category_userid=category.userid,
 			amount=data.amount,
+			flexibility=default_flexibility_for_plaid_code(category.plaid_code),
 		)
 		db.add(budget)
 		try:
@@ -81,7 +88,6 @@ async def create_budget(
 			raise BudgetExistsError
 
 		budgetid = budget.budgetid
-		await _autoflex_overall_budget(db, user_id)
 		await _autoflex_overall_budget(db, user_id)
 		item = await _get_budget_item(db, user_id, budgetid)
 		await db.commit()
@@ -216,12 +222,43 @@ async def upsert_budget(
 				categoryid=category.categoryid,
 				category_userid=category.userid,
 				amount=data.amount,
+				flexibility=default_flexibility_for_plaid_code(category.plaid_code),
 			)
 			db.add(budget)
 			await db.flush()
 			budgetid = budget.budgetid
 
 		await _autoflex_overall_budget(db, user_id)
+		item = await _get_budget_item(db, user_id, budgetid)
+		await db.commit()
+		return item
+	except Exception:
+		await db.rollback()
+		raise
+
+
+async def update_budget_rules(
+	db: AsyncSession, user_id: int, budgetid: int, data: BudgetRulesUpdate
+) -> dict[str, Any] | None:
+	"""Update category healing elasticity and optional floor for an existing budget."""
+	await _lock_user_budgets(db, user_id)
+	try:
+		statement = (
+			select(Budget)
+			.where(Budget.budgetid == budgetid, Budget.userid == user_id)
+			.with_for_update()
+		)
+		budget = await db.scalar(statement)
+		if not budget:
+			await db.rollback()
+			return None
+
+		if "flexibility" in data.model_fields_set and data.flexibility is not None:
+			budget.flexibility = data.flexibility
+		if "min_floor" in data.model_fields_set:
+			budget.min_floor = data.min_floor
+
+		await db.flush()
 		item = await _get_budget_item(db, user_id, budgetid)
 		await db.commit()
 		return item

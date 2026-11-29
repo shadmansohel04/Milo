@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { getAccessToken, invalidateSession } from '@/context/auth';
 
+export const BudgetFlexibilitySchema = z.enum(['protected', 'semi_flexible', 'elastic']);
+export type BudgetFlexibility = z.infer<typeof BudgetFlexibilitySchema>;
+
 const SubBudgetResponseSchema = z.object({
   id: z.number(),
   budgetid: z.number(),
@@ -17,6 +20,10 @@ const BudgetGroupResponseSchema = z.object({
   icon: z.string().nullable(),
   spent: z.number(),
   limit: z.number(),
+  baseline_limit: z.number().nullable().optional(),
+  adjustment: z.number().optional().default(0),
+  flexibility: BudgetFlexibilitySchema.optional().default('elastic'),
+  min_floor: z.number().nullable().optional(),
   children: z.array(SubBudgetResponseSchema),
 });
 
@@ -44,8 +51,73 @@ export const BudgetResponseSchema = z.object({
   name: z.string(),
   icon: z.string().nullable(),
   amount: z.number(),
+  baseline_limit: z.number().nullable().optional(),
+  adjustment: z.number().optional().default(0),
+  flexibility: BudgetFlexibilitySchema.optional().default('elastic'),
+  min_floor: z.number().nullable().optional(),
   spent: z.number(),
   remaining: z.number(),
+});
+
+export const BudgetTransferSchema = z.object({
+  id: z.number(),
+  from_categoryid: z.number().nullable(),
+  from_category_name: z.string().nullable(),
+  from_icon: z.string().nullable(),
+  to_categoryid: z.number(),
+  to_category_name: z.string(),
+  amount: z.number(),
+  strategy: z.string(),
+});
+
+export const ActionableCutHintSchema = z.object({
+  categoryid: z.number(),
+  category_name: z.string(),
+  cut_amount: z.number(),
+  old_daily_allowance: z.number(),
+  new_daily_allowance: z.number(),
+  discretionary_label: z.string(),
+  avg_discretionary_ticket: z.number().nullable().optional(),
+  suggested_skips: z.number().nullable().optional(),
+  essential_spend: z.number().optional().default(0),
+});
+
+export const HealingProposalSchema = z.object({
+  id: z.number(),
+  month: z.string(),
+  target_categoryid: z.number(),
+  target_category_name: z.string(),
+  target_icon: z.string().nullable().optional(),
+  status: z.string(),
+  deficit_snapshot: z.number(),
+  covered_amount: z.number(),
+  shortfall_amount: z.number(),
+  shock_type: z.string(),
+  coaching_text: z.string(),
+  trigger_merchants: z.array(z.string()).optional().default([]),
+  actionable_cuts: z.array(ActionableCutHintSchema).optional().default([]),
+  transfers: z.array(BudgetTransferSchema).optional().default([]),
+  created_at: z.string(),
+  applied_at: z.string().nullable().optional(),
+  reverted_at: z.string().nullable().optional(),
+});
+
+export const BaselineDriftRecommendationSchema = z.object({
+  categoryid: z.number(),
+  category_name: z.string(),
+  direction: z.enum(['under_budget', 'over_budget']),
+  current_baseline: z.number(),
+  historical_median_spend: z.number(),
+  suggested_baseline: z.number(),
+  completed_months_analyzed: z.number(),
+  message: z.string(),
+});
+
+export const HealingOverviewSchema = z.object({
+  month: z.string(),
+  proposals: z.array(HealingProposalSchema),
+  applied_proposals: z.array(HealingProposalSchema),
+  baseline_recommendations: z.array(BaselineDriftRecommendationSchema),
 });
 
 const DeleteResponseSchema = z.object({
@@ -56,6 +128,11 @@ export type SubBudget = z.infer<typeof SubBudgetResponseSchema>;
 export type BudgetGroupData = z.infer<typeof BudgetGroupResponseSchema>;
 export type BudgetSummary = z.infer<typeof BudgetSummaryResponseSchema>;
 export type BudgetResponse = z.infer<typeof BudgetResponseSchema>;
+export type BudgetTransfer = z.infer<typeof BudgetTransferSchema>;
+export type ActionableCutHint = z.infer<typeof ActionableCutHintSchema>;
+export type HealingProposal = z.infer<typeof HealingProposalSchema>;
+export type BaselineDriftRecommendation = z.infer<typeof BaselineDriftRecommendationSchema>;
+export type HealingOverview = z.infer<typeof HealingOverviewSchema>;
 
 export interface CreateBudgetPayload {
   categoryid: number;
@@ -63,6 +140,16 @@ export interface CreateBudgetPayload {
 }
 
 export interface UpdateBudgetPayload {
+  amount: number;
+}
+
+export interface UpdateBudgetRulesPayload {
+  flexibility?: BudgetFlexibility;
+  min_floor?: number | null;
+}
+
+export interface CustomTransferInput {
+  from_categoryid: number | null;
   amount: number;
 }
 
@@ -89,9 +176,15 @@ function getErrorMessage(body: unknown, status: number): string {
   return detail.map((item) => item.msg).join(' ') || fallback;
 }
 
+type SafeParseSchema<T> = {
+  safeParse(input: unknown):
+    | { success: true; data: T }
+    | { success: false; error: unknown };
+};
+
 async function budgetRequest<T>(
   path: string,
-  schema: z.ZodType<T>,
+  schema: SafeParseSchema<T>,
   options: { method?: string; body?: unknown } = {},
 ): Promise<T> {
   if (!API_BASE_URL) {
@@ -203,6 +296,18 @@ export async function updateBudget(
   return result;
 }
 
+export async function updateBudgetRules(
+  budgetid: number,
+  payload: UpdateBudgetRulesPayload,
+): Promise<BudgetResponse> {
+  const result = await budgetRequest(`/budgets/${budgetid}/rules`, BudgetResponseSchema, {
+    method: 'PATCH',
+    body: payload,
+  });
+  notifyBudgetUpdates();
+  return result;
+}
+
 export async function deleteBudget(budgetid: number): Promise<{ message: string }> {
   const result = await budgetRequest(`/budgets/${budgetid}`, DeleteResponseSchema, {
     method: 'DELETE',
@@ -224,6 +329,56 @@ export async function setOverallBudget(amount: number | null): Promise<OverallBu
     method: 'PUT',
     body: { amount },
   });
+  notifyBudgetUpdates();
+  return result;
+}
+
+export async function getHealingProposals(month?: string): Promise<HealingOverview> {
+  const url = month
+    ? `/budgets/healing/proposals?month=${encodeURIComponent(month)}`
+    : '/budgets/healing/proposals';
+  return budgetRequest(url, HealingOverviewSchema);
+}
+
+export async function evaluateBudgetHealing(month?: string): Promise<HealingOverview> {
+  const url = month
+    ? `/budgets/healing/evaluate?month=${encodeURIComponent(month)}`
+    : '/budgets/healing/evaluate';
+  return budgetRequest(url, HealingOverviewSchema, { method: 'POST' });
+}
+
+export async function applyHealingProposal(
+  proposalId: number,
+  transfers?: CustomTransferInput[],
+): Promise<HealingProposal> {
+  const result = await budgetRequest(
+    `/budgets/healing/proposals/${proposalId}/apply`,
+    HealingProposalSchema,
+    {
+      method: 'POST',
+      body: transfers ? { transfers } : undefined,
+    },
+  );
+  notifyBudgetUpdates();
+  return result;
+}
+
+export async function dismissHealingProposal(proposalId: number): Promise<HealingProposal> {
+  const result = await budgetRequest(
+    `/budgets/healing/proposals/${proposalId}/dismiss`,
+    HealingProposalSchema,
+    { method: 'POST' },
+  );
+  notifyBudgetUpdates();
+  return result;
+}
+
+export async function revertHealingProposal(proposalId: number): Promise<HealingProposal> {
+  const result = await budgetRequest(
+    `/budgets/healing/proposals/${proposalId}/revert`,
+    HealingProposalSchema,
+    { method: 'POST' },
+  );
   notifyBudgetUpdates();
   return result;
 }

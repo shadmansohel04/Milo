@@ -123,7 +123,7 @@ class LedgerAPIClient:
         if method == "GET":
           response = await client.get(url, headers=self._headers, params=params)
         elif method == "POST":
-          response = await client.post(url, headers=self._headers, json=json)
+          response = await client.post(url, headers=self._headers, params=params, json=json)
         elif method == "PUT":
           response = await client.put(url, headers=self._headers, json=json)
         elif method == "DELETE":
@@ -197,10 +197,11 @@ class LedgerAPIClient:
     path: str,
     adapter: TypeAdapter[T],
     *,
+    params: dict[str, Any] | None = None,
     json: Any = None,
   ) -> T:
     """Execute a POST request and validate the JSON response against adapter."""
-    return await self._request_validated("POST", path, adapter, json=json)
+    return await self._request_validated("POST", path, adapter, params=params, json=json)
 
   async def put(
     self,

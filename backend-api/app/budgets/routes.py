@@ -8,6 +8,7 @@ from app.auth.dependencies import CurrentUser
 from app.budgets.schemas import (
 	BudgetCreate,
 	BudgetResponse,
+	BudgetRulesUpdate,
 	BudgetSummaryResponse,
 	BudgetUpdate,
 	BudgetUpsert,
@@ -25,6 +26,7 @@ from app.budgets.service import (
 	list_budgets,
 	set_user_overall_budget,
 	update_budget,
+	update_budget_rules,
 	upsert_budget,
 )
 from app.db.database import get_db
@@ -149,6 +151,22 @@ async def put_budget(
 			status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
 			detail=str(exc),
 		)
+	if not updated:
+		raise HTTPException(
+			status_code=status.HTTP_404_NOT_FOUND,
+			detail="Budget not found",
+		)
+	return BudgetResponse.model_validate(updated)
+
+
+@router.patch("/{budgetid}/rules", response_model=BudgetResponse)
+async def patch_budget_rules(
+	budgetid: int,
+	rules_data: BudgetRulesUpdate,
+	current_user: CurrentUser,
+	db: Annotated[AsyncSession, Depends(get_db)],
+) -> BudgetResponse:
+	updated = await update_budget_rules(db, current_user.userid, budgetid, rules_data)
 	if not updated:
 		raise HTTPException(
 			status_code=status.HTTP_404_NOT_FOUND,

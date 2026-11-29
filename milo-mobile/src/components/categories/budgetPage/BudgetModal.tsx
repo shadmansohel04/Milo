@@ -29,7 +29,13 @@ import { useTheme } from '@/hooks/use-theme';
 import { mediumHaptic, selectionHaptic } from '@/utils/haptics';
 import PressableScale from '@/components/shared/PressableScale';
 import { getCategories, CategoryResponse } from '@/services/categories-api';
-import { createBudget, updateBudget, deleteBudget } from '@/services/budgets-api';
+import {
+  BudgetFlexibility,
+  createBudget,
+  deleteBudget,
+  updateBudget,
+  updateBudgetRules,
+} from '@/services/budgets-api';
 import { sortCategoriesByPriority } from '@/utils/category-priority';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -39,8 +45,21 @@ export interface BudgetModalItem {
   categoryid?: number | null;
   name?: string;
   amount?: number;
+  baseline_limit?: number | null;
+  flexibility?: BudgetFlexibility;
+  min_floor?: number | null;
   icon?: string | null;
 }
+
+const FLEXIBILITY_OPTIONS: {
+  value: BudgetFlexibility;
+  label: string;
+  hint: string;
+}[] = [
+  { value: 'elastic', label: 'Flexible', hint: 'Can rebalance when needed' },
+  { value: 'semi_flexible', label: 'Surplus Only', hint: 'Only donates steady surplus' },
+  { value: 'protected', label: 'Protected', hint: 'Never raided for healing' },
+];
 
 interface Props {
   visible: boolean;
@@ -75,6 +94,14 @@ function BudgetModalContent({
   );
   const [amount, setAmount] = useState(
     budget?.amount !== undefined ? budget.amount.toString() : '',
+  );
+  const [flexibility, setFlexibility] = useState<BudgetFlexibility>(
+    budget?.flexibility ?? 'elastic',
+  );
+  const [minFloorInput, setMinFloorInput] = useState(
+    budget?.min_floor !== undefined && budget.min_floor !== null
+      ? budget.min_floor.toString()
+      : '',
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -137,11 +164,29 @@ function BudgetModalContent({
 
     const roundedAmount = Math.round(num * 100) / 100;
 
+    let parsedMinFloor: number | null = null;
+    if (isEditing && minFloorInput.trim() !== '') {
+      const floorNum = parseFloat(minFloorInput.replace(/[^0-9.]/g, ''));
+      if (isNaN(floorNum) || floorNum < 0) {
+        setErrorMessage('Minimum floor must be 0 or greater.');
+        return;
+      }
+      parsedMinFloor = Math.round(floorNum * 100) / 100;
+    }
+
     void mediumHaptic();
     setIsSubmitting(true);
     try {
       if (isEditing && budget?.budgetid) {
         await updateBudget(budget.budgetid, { amount: roundedAmount });
+        const origFlex = budget.flexibility ?? 'elastic';
+        const origFloor = budget.min_floor ?? null;
+        if (flexibility !== origFlex || parsedMinFloor !== origFloor) {
+          await updateBudgetRules(budget.budgetid, {
+            flexibility,
+            min_floor: parsedMinFloor,
+          });
+        }
       } else {
         if (!selectedCategoryId) {
           setErrorMessage('Select a category first.');
@@ -390,6 +435,63 @@ function BudgetModalContent({
                     />
                   </View>
                 </View>
+
+                {isEditing && (
+                  <>
+                    <View style={styles.section}>
+                      <Text style={styles.fieldLabel}>Self-Healing Rule</Text>
+                      <View style={styles.flexChipsRow}>
+                        {FLEXIBILITY_OPTIONS.map((opt) => {
+                          const active = flexibility === opt.value;
+                          return (
+                            <Pressable
+                              key={opt.value}
+                              onPress={() => {
+                                void selectionHaptic();
+                                setFlexibility(opt.value);
+                              }}
+                              style={[
+                                styles.flexChip,
+                                active && styles.flexChipActive,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.flexChipText,
+                                  active && styles.flexChipTextActive,
+                                ]}
+                              >
+                                {opt.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <Text style={styles.flexHint}>
+                        {FLEXIBILITY_OPTIONS.find((o) => o.value === flexibility)?.hint}
+                      </Text>
+                    </View>
+
+                    {flexibility !== 'protected' && (
+                      <View style={styles.section}>
+                        <Text style={styles.fieldLabel}>Protected Floor (Optional)</Text>
+                        <View style={styles.floorInputContainer}>
+                          <Text style={styles.floorPrefix}>$</Text>
+                          <TextInput
+                            accessibilityLabel="Protected minimum floor"
+                            style={styles.floorInput}
+                            value={minFloorInput}
+                            onChangeText={setMinFloorInput}
+                            placeholder="No minimum floor"
+                            placeholderTextColor={withAlpha(colors.outline, 0.5)}
+                            keyboardType="decimal-pad"
+                            returnKeyType="done"
+                          />
+                        </View>
+                      </View>
+                    )}
+                  </>
+                )}
 
                 <View style={styles.actions}>
                   {isEditing && (
@@ -696,5 +798,58 @@ const createStyles = (colors: ThemeColors) =>
       ...typography.labelLg,
       color: colors.onPrimary,
       fontWeight: '700',
+    },
+    flexChipsRow: {
+      flexDirection: 'row',
+      gap: spacing.xs,
+    },
+    flexChip: {
+      flex: 1,
+      paddingVertical: 10,
+      paddingHorizontal: 8,
+      borderRadius: borderRadius.lg,
+      backgroundColor: colors.surfaceContainerHigh,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      alignItems: 'center',
+    },
+    flexChipActive: {
+      backgroundColor: withAlpha(colors.primary, 0.14),
+      borderColor: colors.primary,
+    },
+    flexChipText: {
+      ...typography.labelMd,
+      color: colors.onSurfaceVariant,
+      textAlign: 'center',
+    },
+    flexChipTextActive: {
+      color: colors.primary,
+      fontWeight: '700',
+    },
+    flexHint: {
+      ...typography.bodySm,
+      color: colors.outline,
+    },
+    floorInputContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceContainerHigh,
+      borderRadius: borderRadius.lg,
+      paddingHorizontal: spacing.smMd,
+      height: 44,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    floorPrefix: {
+      ...typography.titleSm,
+      color: colors.primary,
+      marginRight: 6,
+    },
+    floorInput: {
+      ...typography.bodyMd,
+      color: colors.onSurface,
+      flex: 1,
+      paddingVertical: 0,
+      ...tabularNums,
     },
   });

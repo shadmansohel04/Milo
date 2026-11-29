@@ -9,12 +9,14 @@ import {
   spacing,
   tabularNums,
   typography,
+  withAlpha,
   type ThemeColors,
 } from '@/constants/theme';
 import { TIMING_FAST, TIMING_NORMAL } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import PressableScale from '@/components/shared/PressableScale';
 import SummaryCard from '@/components/categories/budgetPage/summaryCard';
+import HealingProposalCard from '@/components/categories/budgetPage/HealingProposalCard';
 import BudgetGroup, {
   BudgetAddItem,
   BudgetEditItem,
@@ -23,7 +25,17 @@ import { BudgetSkeletonContent } from '@/components/categories/budgetPage/Budget
 import BudgetModal, { BudgetModalItem } from '@/components/categories/budgetPage/BudgetModal';
 import OverallBudgetModal from '@/components/categories/budgetPage/OverallBudgetModal';
 import { formatMoney } from '@/components/categories/budgetPage/format';
-import { BudgetSummary, getBudgetsSummary } from '@/services/budgets-api';
+import {
+  applyHealingProposal,
+  BudgetSummary,
+  dismissHealingProposal,
+  getBudgetsSummary,
+  getHealingProposals,
+  HealingOverview,
+  HealingProposal,
+  revertHealingProposal,
+  subscribeToBudgetUpdates,
+} from '@/services/budgets-api';
 
 export default function BudgetsScreen() {
   const insets = useSafeAreaInsets();
@@ -32,6 +44,8 @@ export default function BudgetsScreen() {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [summary, setSummary] = useState<BudgetSummary | null>(null);
+  const [healing, setHealing] = useState<HealingOverview | null>(null);
+  const [busyProposalId, setBusyProposalId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,9 +56,15 @@ export default function BudgetsScreen() {
 
   const fetchBudgets = useCallback(async () => {
     try {
-      const data = await getBudgetsSummary();
+      const [summaryData, healingData] = await Promise.all([
+        getBudgetsSummary(),
+        getHealingProposals().catch(() => null),
+      ]);
       setError(null);
-      setSummary(data);
+      setSummary(summaryData);
+      if (healingData) {
+        setHealing(healingData);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load budgets');
     } finally {
@@ -55,11 +75,17 @@ export default function BudgetsScreen() {
 
   useEffect(() => {
     let active = true;
-    getBudgetsSummary()
-      .then((data) => {
+    Promise.all([
+      getBudgetsSummary(),
+      getHealingProposals().catch(() => null),
+    ])
+      .then(([summaryData, healingData]) => {
         if (!active) return;
         setError(null);
-        setSummary(data);
+        setSummary(summaryData);
+        if (healingData) {
+          setHealing(healingData);
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -68,10 +94,14 @@ export default function BudgetsScreen() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    const unsubscribe = subscribeToBudgetUpdates(() => {
+      void fetchBudgets();
+    });
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, []);
+  }, [fetchBudgets]);
 
   useFocusEffect(
     useCallback(() => {
@@ -113,6 +143,59 @@ export default function BudgetsScreen() {
     });
     setModalVisible(true);
   }, []);
+
+  const handleApplyProposal = useCallback(
+    async (proposalId: number) => {
+      setBusyProposalId(proposalId);
+      try {
+        await applyHealingProposal(proposalId);
+        await fetchBudgets();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to apply budget rebalance');
+      } finally {
+        setBusyProposalId(null);
+      }
+    },
+    [fetchBudgets],
+  );
+
+  const handleDismissProposal = useCallback(
+    async (proposalId: number) => {
+      setBusyProposalId(proposalId);
+      try {
+        await dismissHealingProposal(proposalId);
+        await fetchBudgets();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to dismiss proposal');
+      } finally {
+        setBusyProposalId(null);
+      }
+    },
+    [fetchBudgets],
+  );
+
+  const handleRevertProposal = useCallback(
+    async (proposalId: number) => {
+      setBusyProposalId(proposalId);
+      try {
+        await revertHealingProposal(proposalId);
+        await fetchBudgets();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to undo rebalance');
+      } finally {
+        setBusyProposalId(null);
+      }
+    },
+    [fetchBudgets],
+  );
+
+  const handleAskMiloProposal = useCallback(
+    (proposal: HealingProposal) => {
+      const prompt = `Review self-healing proposal #${proposal.id} for ${proposal.target_category_name} ($${proposal.deficit_snapshot.toFixed(2)} over). Help me adjust or apply it.`;
+      router.push({ pathname: '/(app)/milo', params: { prompt } } as any);
+    },
+    [router],
+  );
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
@@ -173,6 +256,69 @@ export default function BudgetsScreen() {
               unallocated={summary?.unallocated_budget}
               onPressEdit={() => setOverallModalVisible(true)}
             />
+
+            {healing?.proposals && healing.proposals.length > 0 ? (
+              <View style={styles.healingStack}>
+                {healing.proposals.map((proposal) => (
+                  <HealingProposalCard
+                    key={proposal.id}
+                    proposal={proposal}
+                    isBusy={busyProposalId === proposal.id}
+                    onApply={(id) => void handleApplyProposal(id)}
+                    onDismiss={(id) => void handleDismissProposal(id)}
+                    onAskMilo={handleAskMiloProposal}
+                  />
+                ))}
+              </View>
+            ) : null}
+
+            {healing?.applied_proposals && healing.applied_proposals.length > 0 ? (
+              <View style={styles.appliedSection}>
+                <Text style={styles.appliedHeader}>Applied Rebalances</Text>
+                {healing.applied_proposals.map((applied) => (
+                  <View key={applied.id} style={styles.appliedRow}>
+                    <View style={styles.appliedInfo}>
+                      <Text style={styles.appliedTitle}>
+                        +{formatMoney(applied.covered_amount)} to {applied.target_category_name}
+                      </Text>
+                      <Text style={styles.appliedSub} numberOfLines={2}>
+                        {applied.transfers
+                          .map(
+                            (t) =>
+                              `${formatMoney(t.amount)} from ${t.from_category_name ?? 'Unallocated'}`,
+                          )
+                          .join(' · ')}
+                      </Text>
+                    </View>
+                    <PressableScale
+                      accessibilityLabel={`Undo rebalance for ${applied.target_category_name}`}
+                      accessibilityRole="button"
+                      disabled={busyProposalId === applied.id}
+                      haptic="light"
+                      onPress={() => void handleRevertProposal(applied.id)}
+                      style={styles.undoBtn}
+                    >
+                      <Text style={styles.undoBtnText}>Undo</Text>
+                    </PressableScale>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {healing?.baseline_recommendations &&
+            healing.baseline_recommendations.length > 0 ? (
+              <View style={styles.driftCard}>
+                <View style={styles.driftHeader}>
+                  <MaterialIcons name="insights" size={16} color={colors.primary} />
+                  <Text style={styles.driftTitle}>Baseline Insights</Text>
+                </View>
+                {healing.baseline_recommendations.map((rec) => (
+                  <Text key={rec.categoryid} style={styles.driftBody}>
+                    {rec.message}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
 
             <View style={styles.groups}>
               {summary?.groups && summary.groups.length > 0 ? (
@@ -279,6 +425,77 @@ const createStyles = (colors: ThemeColors) =>
     },
     groups: {
       gap: spacing.smMd,
+    },
+    healingStack: {
+      gap: spacing.smMd,
+    },
+    appliedSection: {
+      backgroundColor: colors.surfaceContainerLow,
+      borderRadius: borderRadius.xl,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      padding: spacing.md,
+      gap: spacing.sm,
+    },
+    appliedHeader: {
+      ...typography.labelSm,
+      color: colors.onSurfaceVariant,
+      textTransform: 'uppercase',
+      letterSpacing: 0.8,
+    },
+    appliedRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.smMd,
+    },
+    appliedInfo: {
+      flex: 1,
+      gap: 2,
+    },
+    appliedTitle: {
+      ...typography.labelLg,
+      color: colors.onSurface,
+      ...tabularNums,
+    },
+    appliedSub: {
+      ...typography.bodySm,
+      color: colors.onSurfaceVariant,
+    },
+    undoBtn: {
+      paddingHorizontal: 12,
+      minHeight: 32,
+      borderRadius: borderRadius.full,
+      backgroundColor: withAlpha(colors.primary, 0.12),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    undoBtnText: {
+      ...typography.labelMd,
+      color: colors.primary,
+      fontWeight: '600',
+    },
+    driftCard: {
+      backgroundColor: colors.surfaceContainerLow,
+      borderRadius: borderRadius.xl,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+      padding: spacing.md,
+      gap: spacing.xs,
+    },
+    driftHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    driftTitle: {
+      ...typography.labelLg,
+      color: colors.onSurface,
+    },
+    driftBody: {
+      ...typography.bodySm,
+      color: colors.onSurfaceVariant,
+      lineHeight: 18,
     },
     actions: {
       flexDirection: 'row',
