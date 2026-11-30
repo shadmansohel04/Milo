@@ -5,3 +5,9 @@
 *.pyc
 node_modules/
 dist/
+
+promo-previews/
+promo-video/
+milo-promo-edited.mp4
+*.mp4
+*.mov
