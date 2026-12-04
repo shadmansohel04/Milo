@@ -96,9 +96,3 @@ Milo/
    ```
 
 ---
-
-## Contributors
-
-- **Shadman Sohel**
-- **Jennifer Lay**
-- **Ty Tshiamala**
