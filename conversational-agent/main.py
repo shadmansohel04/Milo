@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import os
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,11 +26,18 @@ def parse_args() -> argparse.Namespace:
     action="store_true",
     help="Use the non-multimodal voice pipeline (Deepgram STT -> Milo Agent -> Deepgram TTS).",
   )
+  parser.add_argument(
+    "--eleven",
+    action="store_true",
+    help="Route non-multimodal voice STT/TTS through ElevenLabs instead of Deepgram.",
+  )
   return parser.parse_args()
 
 
 def main() -> None:
   args = parse_args()
+  if args.eleven:
+    os.environ["VOICE_PROVIDER"] = "elevenlabs"
   if args.server:
     import uvicorn
 

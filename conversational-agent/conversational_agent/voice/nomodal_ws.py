@@ -17,7 +17,18 @@ from conversational_agent.voice.audio_store import store_voice_audio
 logger = logging.getLogger("conversational_agent.voice.nomodal_ws")
 
 INITIAL_GREETING = "Hey there! How can I help with your finances today?"
-_cached_greeting_audio: bytes | None = None
+_cached_greeting_audio: dict[str, bytes] = {}
+
+
+def _guess_audio_filename(audio_bytes: bytes) -> str:
+  """Infer a filename extension from magic bytes for multipart STT uploads."""
+  if len(audio_bytes) >= 12 and audio_bytes[4:8] == b"ftyp":
+    return "audio.m4a"
+  if audio_bytes.startswith(b"RIFF"):
+    return "audio.wav"
+  if audio_bytes.startswith(b"ID3") or audio_bytes[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"):
+    return "audio.mp3"
+  return "audio.m4a"
 
 
 async def generate_deepgram_tts_mp3(
@@ -61,16 +72,81 @@ async def transcribe_deepgram_audio(
   return ""
 
 
-async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
-  """Cascaded voice pipeline over WebSocket: Deepgram STT -> PydanticAI -> Deepgram TTS."""
-  api_key = os.getenv("DEEPGRAM_API_KEY")
-  if not api_key:
-    await websocket.send_json({"type": "error", "message": "DEEPGRAM_API_KEY is not configured"})
-    await websocket.close(code=1011, reason="STT/TTS service unconfigured")
-    return
+async def generate_elevenlabs_tts_mp3(
+  http_client: httpx.AsyncClient,
+  api_key: str,
+  voice_id: str,
+  tts_model: str,
+  text: str,
+) -> bytes:
+  """Generate MP3 audio from text using ElevenLabs TTS."""
+  url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128"
+  headers = {
+    "xi-api-key": api_key,
+    "Content-Type": "application/json",
+  }
+  resp = await http_client.post(url, headers=headers, json={"text": text, "model_id": tts_model})
+  resp.raise_for_status()
+  return resp.content
 
-  stt_model = os.getenv("DEEPGRAM_STT_MODEL", "nova-2")
-  tts_model = os.getenv("DEEPGRAM_TTS_MODEL", "aura-asteria-en")
+
+async def transcribe_elevenlabs_audio(
+  http_client: httpx.AsyncClient,
+  api_key: str,
+  stt_model: str,
+  audio_bytes: bytes,
+) -> str:
+  """Transcribe audio bytes using ElevenLabs Scribe STT."""
+  url = "https://api.elevenlabs.io/v1/speech-to-text"
+  headers = {"xi-api-key": api_key}
+  filename = _guess_audio_filename(audio_bytes)
+  resp = await http_client.post(
+    url,
+    headers=headers,
+    data={"model_id": stt_model},
+    files={"file": (filename, audio_bytes)},
+  )
+  if resp.status_code != 200:
+    logger.error("ElevenLabs STT error (%d): %s", resp.status_code, resp.text)
+    return ""
+
+  return resp.json().get("text", "").strip()
+
+
+async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
+  """Cascaded voice pipeline over WebSocket: STT -> PydanticAI -> TTS."""
+  provider = os.getenv("VOICE_PROVIDER", "deepgram").lower()
+  if provider == "elevenlabs":
+    api_key = os.getenv("ELEVEN_LABS_API_KEY")
+    if not api_key:
+      await websocket.send_json({"type": "error", "message": "ELEVEN_LABS_API_KEY is not configured"})
+      await websocket.close(code=1011, reason="STT/TTS service unconfigured")
+      return
+    stt_model = os.getenv("ELEVEN_LABS_STT_MODEL", "scribe_v1")
+    tts_model = os.getenv("ELEVEN_LABS_TTS_MODEL", "eleven_flash_v2_5")
+    voice_id = os.getenv("ELEVEN_LABS_VOICE_ID", "EXAVITQu4vr4xnSDxMaL")
+    cache_key = f"elevenlabs:{voice_id}:{tts_model}"
+
+    async def synthesize_mp3(client: httpx.AsyncClient, text: str) -> bytes:
+      return await generate_elevenlabs_tts_mp3(client, api_key, voice_id, tts_model, text)
+
+    async def transcribe_audio(client: httpx.AsyncClient, audio_bytes: bytes) -> str:
+      return await transcribe_elevenlabs_audio(client, api_key, stt_model, audio_bytes)
+  else:
+    api_key = os.getenv("DEEPGRAM_API_KEY")
+    if not api_key:
+      await websocket.send_json({"type": "error", "message": "DEEPGRAM_API_KEY is not configured"})
+      await websocket.close(code=1011, reason="STT/TTS service unconfigured")
+      return
+    stt_model = os.getenv("DEEPGRAM_STT_MODEL", "nova-2")
+    tts_model = os.getenv("DEEPGRAM_TTS_MODEL", "aura-asteria-en")
+    cache_key = f"deepgram:{tts_model}"
+
+    async def synthesize_mp3(client: httpx.AsyncClient, text: str) -> bytes:
+      return await generate_deepgram_tts_mp3(client, api_key, tts_model, text)
+
+    async def transcribe_audio(client: httpx.AsyncClient, audio_bytes: bytes) -> str:
+      return await transcribe_deepgram_audio(client, api_key, stt_model, audio_bytes)
 
   history: list[Any] = []
   safety_limits = UsageLimits(request_limit=20, output_tokens_limit=100000)
@@ -97,9 +173,9 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
     try:
       # Send initial audio greeting as soon as client connects
       try:
-        if _cached_greeting_audio is None:
-          _cached_greeting_audio = await generate_deepgram_tts_mp3(http_client, api_key, tts_model, INITIAL_GREETING)
-        audio_id = store_voice_audio(_cached_greeting_audio, "audio/mpeg")
+        if cache_key not in _cached_greeting_audio:
+          _cached_greeting_audio[cache_key] = await synthesize_mp3(http_client, INITIAL_GREETING)
+        audio_id = store_voice_audio(_cached_greeting_audio[cache_key], "audio/mpeg")
         is_agent_speaking = True
         await websocket.send_json({
           "type": "audio",
@@ -128,7 +204,7 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
                   active_dialogue_task.cancel()
                 await websocket.send_json({"type": "interrupt"})
 
-              transcript = await transcribe_deepgram_audio(http_client, api_key, stt_model, audio_data)
+              transcript = await transcribe_audio(http_client, audio_data)
               if transcript:
                 await utterance_queue.put(transcript)
               else:
@@ -150,12 +226,12 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
                       active_dialogue_task.cancel()
                     await websocket.send_json({"type": "interrupt"})
 
-                  transcript = await transcribe_deepgram_audio(http_client, api_key, stt_model, audio_bytes)
-                  logger.info("Deepgram STT result: '%s' (from %d bytes)", transcript, len(audio_bytes))
+                  transcript = await transcribe_audio(http_client, audio_bytes)
+                  logger.info("%s STT result: '%s' (from %d bytes)", provider, transcript, len(audio_bytes))
                   if transcript:
                     await utterance_queue.put(transcript)
                   else:
-                    logger.warning("Empty transcript from Deepgram — sending 'listening' back to client")
+                    logger.warning("Empty transcript from %s — sending 'listening' back to client", provider)
                     await websocket.send_json({"type": "listening"})
 
                 elif msg_type == "stop":
@@ -194,13 +270,8 @@ async def run_nomodal_ws(websocket: WebSocket, deps: AgentDeps) -> None:
           response_text = result.output
           history = result.all_messages()
 
-          # 2. Generate voice response with Deepgram Aura TTS
-          audio_bytes = await generate_deepgram_tts_mp3(
-            http_client=http_client,
-            api_key=api_key,
-            tts_model=tts_model,
-            text=response_text,
-          )
+          # 2. Generate voice response with configured TTS provider
+          audio_bytes = await synthesize_mp3(http_client, response_text)
           audio_id = store_voice_audio(audio_bytes, "audio/mpeg")
 
           # 3. Send audio URL and transcript to mobile
