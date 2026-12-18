@@ -2,6 +2,7 @@
   <img src="./public/milo-logo.png" alt="Milo" width="76" />
   <h1>milo.</h1>
   <p><strong>Personal Finance Advisor.</strong><br/>Learns. Freezes. Heals automatically.</p>
+  <p><a href="https://youtu.be/PeS0i8cDijs">Watch the Demo</a></p>
 </div>
 
 ---
