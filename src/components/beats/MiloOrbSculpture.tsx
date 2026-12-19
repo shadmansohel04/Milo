@@ -93,7 +93,6 @@ export function MiloOrbSculpture({ mood = 0, radius = 0.94 }: MiloOrbSculpturePr
   const groupRef = useRef<THREE.Group>(null)
   const lobeRightRef = useRef<THREE.Mesh>(null)
   const lobeLeftRef = useRef<THREE.Mesh>(null)
-  const auraRef = useRef<THREE.Mesh>(null)
 
   const coreUniforms = useMemo(
     () => ({
@@ -135,30 +134,13 @@ export function MiloOrbSculpture({ mood = 0, radius = 0.94 }: MiloOrbSculpturePr
     }
 
     if (lobeLeftRef.current) {
-      lobeLeftRef.current.position.x = -radius * 0.11 + Math.cos(t * 1.0) * 0.018
-      lobeLeftRef.current.position.y = -radius * 0.11 + Math.sin(t * 0.95) * 0.018
-    }
-
-    if (auraRef.current) {
-      auraRef.current.scale.setScalar(1 + Math.sin(t * 1.7) * 0.035)
+      lobeLeftRef.current.position.x = -radius * 0.11 + Math.cos(t * 0.7) * 0.01
+      lobeLeftRef.current.position.y = -radius * 0.11 + Math.sin(t * 0.65) * 0.01
     }
   })
 
   return (
     <group ref={groupRef}>
-      {/* Soft Outer Mint Aura */}
-      <mesh ref={auraRef}>
-        <sphereGeometry args={[radius * 1.25, 32, 32]} />
-        <meshBasicMaterial
-          color="#4edea3"
-          transparent
-          opacity={0.14}
-          depthWrite={false}
-          side={THREE.BackSide}
-          toneMapped={false}
-        />
-      </mesh>
-
       {/* Main 1:1 Emerald-Mint Core Sphere */}
       <mesh>
         <sphereGeometry args={[radius * 0.88, 64, 64]} />

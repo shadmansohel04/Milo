@@ -14,20 +14,17 @@ interface FreezeTimer3DProps {
 }
 
 const POOF_PUFFS = [
-  { angle: 0.2, dist: 1.05, size: 0.22, mint: true },
-  { angle: 0.75, dist: 1.25, size: 0.26, mint: false },
-  { angle: 1.32, dist: 0.96, size: 0.19, mint: false },
-  { angle: 1.88, dist: 1.22, size: 0.25, mint: true },
-  { angle: 2.45, dist: 1.12, size: 0.28, mint: false },
-  { angle: 3.02, dist: 1.18, size: 0.22, mint: false },
-  { angle: 3.58, dist: 1.02, size: 0.24, mint: true },
-  { angle: 4.15, dist: 1.24, size: 0.19, mint: false },
-  { angle: 4.72, dist: 1.12, size: 0.27, mint: false },
-  { angle: 5.28, dist: 0.94, size: 0.18, mint: true },
-  { angle: 5.82, dist: 1.16, size: 0.23, mint: false },
-  { angle: 1.05, dist: 0.58, size: 0.24, mint: true },
-  { angle: 2.75, dist: 0.54, size: 0.23, mint: false },
-  { angle: 4.45, dist: 0.62, size: 0.21, mint: true },
+  { angle: 0.2, dist: 1.05, size: 0.2, mint: true },
+  { angle: 0.75, dist: 1.22, size: 0.24, mint: false },
+  { angle: 1.32, dist: 0.94, size: 0.18, mint: false },
+  { angle: 1.88, dist: 1.18, size: 0.22, mint: true },
+  { angle: 2.45, dist: 1.1, size: 0.25, mint: false },
+  { angle: 3.02, dist: 1.14, size: 0.2, mint: false },
+  { angle: 3.58, dist: 1.0, size: 0.22, mint: true },
+  { angle: 4.15, dist: 1.2, size: 0.18, mint: false },
+  { angle: 4.72, dist: 1.08, size: 0.24, mint: false },
+  { angle: 5.28, dist: 0.92, size: 0.17, mint: true },
+  { angle: 5.82, dist: 1.12, size: 0.21, mint: false },
 ]
 
 const TICKS_48 = Array.from({ length: 48 }, (_, i) => {
@@ -42,50 +39,46 @@ const TICKS_48 = Array.from({ length: 48 }, (_, i) => {
   }
 })
 
-/**
- * Midnight-Obsidian & Brushed Titanium Sony WH-1000XM5 Headphones
- * High-contrast finish so the 3D silhouette pops dramatically against the light studio.
- */
 function SculptedHeadphones3D() {
   return (
     <group position={[0, 0.2, 0]}>
       <mesh position={[0, 0.16, 0]}>
         <torusGeometry args={[0.52, 0.044, 20, 64, Math.PI]} />
         <meshPhysicalMaterial
-          color="#17241e"
-          roughness={0.22}
-          metalness={0.32}
-          clearcoat={0.75}
+          color="#242b30"
+          roughness={0.28}
+          metalness={0.35}
+          clearcoat={0.45}
         />
       </mesh>
 
       <mesh position={[0, 0.16, 0]} rotation={[0, 0, Math.PI * 0.24]}>
         <torusGeometry args={[0.505, 0.054, 20, 48, Math.PI * 0.52]} />
-        <meshStandardMaterial color="#0f1a15" roughness={0.55} metalness={0.1} />
+        <meshStandardMaterial color="#161b1f" roughness={0.6} metalness={0.1} />
       </mesh>
 
       {/* Left Earcup */}
       <group position={[-0.52, 0.02, 0]} rotation={[0, 0, 0.12]}>
         <mesh position={[0, 0.09, 0]}>
           <cylinderGeometry args={[0.022, 0.022, 0.22, 16]} />
-          <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.22} />
+          <meshStandardMaterial color="#9aa5a0" metalness={0.85} roughness={0.22} />
         </mesh>
         <mesh position={[0.02, -0.1, 0]} scale={[0.62, 1.05, 0.8]}>
           <sphereGeometry args={[0.24, 32, 32]} />
           <meshPhysicalMaterial
-            color="#1a2922"
-            roughness={0.2}
-            metalness={0.28}
-            clearcoat={0.8}
+            color="#22292e"
+            roughness={0.25}
+            metalness={0.3}
+            clearcoat={0.5}
           />
         </mesh>
         <mesh position={[0.11, -0.1, 0]} rotation={[0, Math.PI / 2, 0]} scale={[0.82, 1.06, 1]}>
           <torusGeometry args={[0.17, 0.052, 20, 40]} />
-          <meshStandardMaterial color="#0b120f" roughness={0.65} metalness={0.05} />
+          <meshStandardMaterial color="#101417" roughness={0.68} metalness={0.05} />
         </mesh>
         <mesh position={[-0.12, -0.08, 0.08]} rotation={[0, -Math.PI / 2, 0]}>
-          <ringGeometry args={[0.024, 0.04, 20]} />
-          <meshBasicMaterial color="#4edea3" toneMapped={false} />
+          <ringGeometry args={[0.022, 0.036, 20]} />
+          <meshBasicMaterial color="#4cc38a" toneMapped={false} />
         </mesh>
       </group>
 
@@ -93,24 +86,24 @@ function SculptedHeadphones3D() {
       <group position={[0.52, 0.02, 0]} rotation={[0, 0, -0.12]}>
         <mesh position={[0, 0.09, 0]}>
           <cylinderGeometry args={[0.022, 0.022, 0.22, 16]} />
-          <meshStandardMaterial color="#d4af37" metalness={0.85} roughness={0.22} />
+          <meshStandardMaterial color="#9aa5a0" metalness={0.85} roughness={0.22} />
         </mesh>
         <mesh position={[-0.02, -0.1, 0]} scale={[0.62, 1.05, 0.8]}>
           <sphereGeometry args={[0.24, 32, 32]} />
           <meshPhysicalMaterial
-            color="#1a2922"
-            roughness={0.2}
-            metalness={0.28}
-            clearcoat={0.8}
+            color="#22292e"
+            roughness={0.25}
+            metalness={0.3}
+            clearcoat={0.5}
           />
         </mesh>
         <mesh position={[-0.11, -0.1, 0]} rotation={[0, Math.PI / 2, 0]} scale={[0.82, 1.06, 1]}>
           <torusGeometry args={[0.17, 0.052, 20, 40]} />
-          <meshStandardMaterial color="#0b120f" roughness={0.65} metalness={0.05} />
+          <meshStandardMaterial color="#101417" roughness={0.68} metalness={0.05} />
         </mesh>
         <mesh position={[0.12, -0.08, 0.08]} rotation={[0, Math.PI / 2, 0]}>
-          <ringGeometry args={[0.024, 0.04, 20]} />
-          <meshBasicMaterial color="#4edea3" toneMapped={false} />
+          <ringGeometry args={[0.022, 0.036, 20]} />
+          <meshBasicMaterial color="#4cc38a" toneMapped={false} />
         </mesh>
       </group>
     </group>
@@ -139,7 +132,7 @@ export function FreezeTimer3D({
       createPlaqueTexture(
         'Sony WH-1000XM5',
         'Amazon · $240',
-        freezeProgress >= 0.99 ? 'Cart Ready' : '48h Freeze',
+        freezeProgress >= 0.99 ? 'Cart ready' : '48h freeze',
         freezeProgress >= 0.99 ? 'emerald' : 'neutral'
       ),
     [freezeProgress >= 0.99]
@@ -148,7 +141,7 @@ export function FreezeTimer3D({
   const savedPlaqueTex = useMemo(
     () =>
       createPlaqueTexture(
-        'Poof. Urge gone.',
+        'Item purged',
         'Sony WH-1000XM5 cleared',
         '+$240 kept',
         'emerald'
@@ -158,7 +151,7 @@ export function FreezeTimer3D({
 
   const progressArcGeo = useMemo(() => {
     const arc = Math.max(0.03, freezeProgress * Math.PI * 2)
-    return new THREE.TorusGeometry(1.28, 0.038, 18, 84, arc)
+    return new THREE.TorusGeometry(1.28, 0.034, 18, 84, arc)
   }, [freezeProgress])
 
   const handleAngle = Math.PI / 2 - freezeProgress * Math.PI * 2
@@ -177,7 +170,6 @@ export function FreezeTimer3D({
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05)
-    const t = state.clock.elapsedTime
 
     smoothWeight.current = THREE.MathUtils.lerp(
       smoothWeight.current,
@@ -189,33 +181,36 @@ export function FreezeTimer3D({
     rootRef.current.visible = w > 0.02
     if (w <= 0.02) return
 
-    rootRef.current.scale.setScalar(scale * (0.88 + 0.12 * w))
+    rootRef.current.scale.setScalar(scale * (0.92 + 0.08 * w))
     rootRef.current.position.set(
-      position[0] + (1 - w) * 0.45,
-      position[1] - (1 - w) * 0.3,
-      position[2] - (1 - w) * 0.55
+      position[0],
+      position[1] - (1 - w) * 0.22,
+      position[2] - (1 - w) * 0.25
     )
 
     rootRef.current.rotation.y = THREE.MathUtils.lerp(
       rootRef.current.rotation.y,
-      -0.06 + state.pointer.x * 0.12,
-      1 - Math.exp(-5 * dt)
+      -0.05 + state.pointer.x * 0.1,
+      1 - Math.exp(-6 * dt)
     )
     rootRef.current.rotation.x = THREE.MathUtils.lerp(
       rootRef.current.rotation.x,
-      -state.pointer.y * 0.08,
-      1 - Math.exp(-5 * dt)
+      -state.pointer.y * 0.06,
+      1 - Math.exp(-6 * dt)
     )
 
     if (headphonesSpinRef.current) {
-      headphonesSpinRef.current.rotation.y = Math.sin(t * 0.85) * 0.42
-      headphonesSpinRef.current.position.y = Math.sin(t * 1.45) * 0.04
+      headphonesSpinRef.current.rotation.y = THREE.MathUtils.lerp(
+        headphonesSpinRef.current.rotation.y,
+        0.25 + freezeProgress * 0.55 + state.pointer.x * 0.25,
+        1 - Math.exp(-6 * dt)
+      )
     }
 
     purgeAnimRef.current = THREE.MathUtils.lerp(
       purgeAnimRef.current,
       purged ? 1 : 0,
-      1 - Math.exp(-5.5 * dt)
+      1 - Math.exp(-6 * dt)
     )
     const p = purgeAnimRef.current
 
@@ -234,18 +229,17 @@ export function FreezeTimer3D({
         child.position.set(
           Math.cos(puff.angle) * travel,
           Math.sin(puff.angle) * travel * 0.68,
-          ((idx % 3) - 1) * 0.18 * p
+          ((idx % 3) - 1) * 0.16 * p
         )
         const bell = Math.sin(Math.min(1, p * 1.15) * Math.PI)
-        child.scale.setScalar(Math.max(0.001, bell * 1.25))
+        child.scale.setScalar(Math.max(0.001, bell * 1.15))
       })
     }
 
     if (savedCardRef.current) {
       const appear = THREE.MathUtils.smoothstep(p, 0.32, 0.88)
       savedCardRef.current.visible = appear > 0.01
-      savedCardRef.current.scale.setScalar(0.85 + 0.15 * appear)
-      savedCardRef.current.position.y = Math.sin(t * 1.3) * 0.03
+      savedCardRef.current.scale.setScalar(0.9 + 0.1 * appear)
     }
   })
 
@@ -266,17 +260,10 @@ export function FreezeTimer3D({
         }
       }}
     >
-      {/* Dark Slate Chrono Backplate */}
+      {/* Matte Graphite Chrono Backplate */}
       <mesh position={[0, 0, -0.18]}>
         <circleGeometry args={[1.56, 64]} />
-        <meshPhysicalMaterial
-          color="#161d23"
-          roughness={0.3}
-          metalness={0.2}
-          clearcoat={0.5}
-          transparent
-          opacity={0.88}
-        />
+        <meshStandardMaterial color="#151a1e" roughness={0.5} metalness={0.14} />
       </mesh>
 
       {/* 48 Radial Precision Hour Ticks */}
@@ -289,34 +276,34 @@ export function FreezeTimer3D({
             rotation={[0, 0, tk.angle - Math.PI / 2]}
           >
             <boxGeometry
-              args={[tk.isMajor ? 0.034 : 0.018, tk.isMajor ? 0.13 : 0.075, 0.02]}
+              args={[tk.isMajor ? 0.03 : 0.016, tk.isMajor ? 0.12 : 0.07, 0.02]}
             />
             <meshStandardMaterial
-              color={active ? '#4edea3' : '#2d3741'}
-              emissive={active ? '#4edea3' : '#000000'}
-              emissiveIntensity={active ? 0.55 : 0}
-              roughness={0.25}
+              color={active ? '#4cc38a' : '#2a3238'}
+              emissive={active ? '#4cc38a' : '#000000'}
+              emissiveIntensity={active ? 0.3 : 0}
+              roughness={0.35}
             />
           </mesh>
         )
       })}
 
-      {/* Brushed Titanium Inner Chrono Track */}
+      {/* Brushed Graphite Inner Chrono Track */}
       <mesh>
-        <torusGeometry args={[1.28, 0.024, 16, 96]} />
-        <meshStandardMaterial color="#2c353d" metalness={0.7} roughness={0.25} />
+        <torusGeometry args={[1.28, 0.022, 16, 96]} />
+        <meshStandardMaterial color="#273036" metalness={0.5} roughness={0.35} />
       </mesh>
 
-      {/* Luminous Emerald Progress Arc */}
+      {/* Emerald Progress Arc */}
       <mesh
         geometry={progressArcGeo}
         rotation={[0, 0, Math.PI / 2 - freezeProgress * Math.PI * 2]}
       >
         <meshStandardMaterial
-          color="#00875a"
-          emissive="#4edea3"
-          emissiveIntensity={freezeProgress >= 0.99 ? 0.65 : 0.35}
-          roughness={0.2}
+          color="#4cc38a"
+          emissive="#4cc38a"
+          emissiveIntensity={freezeProgress >= 0.99 ? 0.42 : 0.2}
+          roughness={0.28}
         />
       </mesh>
 
@@ -338,12 +325,12 @@ export function FreezeTimer3D({
           }}
         >
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.115, 0.115, 0.06, 32]} />
-            <meshStandardMaterial color="#0f1f19" roughness={0.2} metalness={0.2} />
+            <cylinderGeometry args={[0.11, 0.11, 0.055, 32]} />
+            <meshStandardMaterial color="#1c2227" roughness={0.3} metalness={0.25} />
           </mesh>
-          <mesh position={[0, 0, 0.036]}>
-            <sphereGeometry args={[0.056, 20, 20]} />
-            <meshBasicMaterial color={dragging ? '#6ffbbe' : '#4edea3'} toneMapped={false} />
+          <mesh position={[0, 0, 0.034]}>
+            <sphereGeometry args={[0.048, 20, 20]} />
+            <meshBasicMaterial color={dragging ? '#ebf0ee' : '#4cc38a'} toneMapped={false} />
           </mesh>
         </group>
       )}
@@ -363,56 +350,42 @@ export function FreezeTimer3D({
         </mesh>
       )}
 
-      {/* Center Item: Obsidian Headphones + Crisp Product Plaque */}
+      {/* Center Item: Headphones + Product Plaque */}
       <group ref={itemGroupRef}>
         <group ref={headphonesSpinRef}>
           <SculptedHeadphones3D />
         </group>
 
         <group position={[0, -0.62, 0.08]}>
-          <RoundedBox args={[1.4, 0.59, 0.06]} radius={0.07} smoothness={4}>
-            <meshPhysicalMaterial
-              color="#151c22"
-              roughness={0.28}
-              metalness={0.2}
-              clearcoat={0.5}
-              clearcoatRoughness={0.18}
-            />
+          <RoundedBox args={[1.4, 0.59, 0.055]} radius={0.055} smoothness={4}>
+            <meshStandardMaterial color="#151a1e" roughness={0.38} metalness={0.14} />
           </RoundedBox>
-          <mesh position={[0, 0, 0.033]}>
+          <mesh position={[0, 0, 0.03]}>
             <planeGeometry args={[1.36, 0.56]} />
             <meshBasicMaterial map={itemPlaqueTex} transparent toneMapped={false} />
           </mesh>
         </group>
       </group>
 
-      {/* Mint & Jade Cloud Poof Burst */}
+      {/* Clean Purge Dissolve Puffs */}
       <group ref={poofGroupRef} visible={false}>
         {POOF_PUFFS.map((puff, i) => (
           <mesh key={i}>
-            <sphereGeometry args={[puff.size, 24, 24]} />
+            <sphereGeometry args={[puff.size, 20, 20]} />
             <meshStandardMaterial
-              color={puff.mint ? '#4edea3' : '#d1fae5'}
-              emissive={puff.mint ? '#10b981' : '#4edea3'}
-              emissiveIntensity={puff.mint ? 0.35 : 0.15}
-              roughness={0.55}
+              color={puff.mint ? '#4cc38a' : '#2a3339'}
+              roughness={0.6}
             />
           </mesh>
         ))}
       </group>
 
-      {/* Post-Poof Confirmation Plaque */}
+      {/* Post-Purge Confirmation Plaque */}
       <group ref={savedCardRef} visible={false}>
-        <RoundedBox args={[1.66, 0.74, 0.08]} radius={0.09} smoothness={4}>
-          <meshPhysicalMaterial
-            color="#10241d"
-            roughness={0.25}
-            metalness={0.22}
-            clearcoat={0.6}
-            clearcoatRoughness={0.15}
-          />
+        <RoundedBox args={[1.66, 0.74, 0.07]} radius={0.07} smoothness={4}>
+          <meshStandardMaterial color="#19211e" roughness={0.36} metalness={0.16} />
         </RoundedBox>
-        <mesh position={[0, 0, 0.043]}>
+        <mesh position={[0, 0, 0.038]}>
           <planeGeometry args={[1.6, 0.7]} />
           <meshBasicMaterial map={savedPlaqueTex} transparent toneMapped={false} />
         </mesh>

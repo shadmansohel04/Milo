@@ -20,7 +20,7 @@ export function WaitlistForm({ inputRef }: WaitlistFormProps) {
     const trimmed = email.trim()
     const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)
     if (!valid) {
-      setError('Enter a valid email.')
+      setError('Enter a valid email address')
       return
     }
 
@@ -53,7 +53,7 @@ export function WaitlistForm({ inputRef }: WaitlistFormProps) {
 
       setSubmitted(true)
     } catch {
-      setError('Could not join right now. Try again.')
+      setError('Could not join right now, please try again')
     } finally {
       setSubmitting(false)
     }
@@ -62,33 +62,21 @@ export function WaitlistForm({ inputRef }: WaitlistFormProps) {
   if (submitted) {
     return (
       <div
-        className="control-card interactive-ui"
+        className="interactive-ui"
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 10,
-          borderRadius: 999,
-          padding: '10px 20px',
-          marginTop: 22,
-          borderColor: 'rgba(78, 222, 163, 0.35)',
+          gap: 12,
+          marginTop: 24,
+          padding: '12px 16px',
+          borderRadius: 10,
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--accent-border)',
         }}
       >
-        <span
-          style={{
-            width: 22,
-            height: 22,
-            borderRadius: '50%',
-            background: '#4edea3',
-            color: '#00291a',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Check size={14} strokeWidth={2.75} />
-        </span>
-        <span style={{ fontWeight: 600, fontSize: '0.92rem', color: '#e4e8ec' }}>
-          You&apos;re on the list.
+        <Check size={16} strokeWidth={1.5} color="var(--accent)" />
+        <span style={{ fontWeight: 500, fontSize: '0.875rem', color: 'var(--text-primary)' }}>
+          You&apos;re on the waitlist
         </span>
       </div>
     )
@@ -112,19 +100,20 @@ export function WaitlistForm({ inputRef }: WaitlistFormProps) {
         />
         <button
           type="submit"
-          className="pill-btn pill-btn--emerald"
+          className="btn btn--primary"
+          style={{ height: 40 }}
           disabled={submitting}
         >
-          {submitting ? 'Joining...' : 'Join Waitlist'}
+          {submitting ? 'Joining...' : 'Join waitlist'}
         </button>
       </form>
       {error && (
         <p
           style={{
-            margin: '8px 0 0 14px',
+            margin: '8px 0 0 4px',
             fontSize: '0.8125rem',
-            fontWeight: 600,
-            color: '#ff897d',
+            fontWeight: 400,
+            color: 'var(--danger)',
           }}
         >
           {error}

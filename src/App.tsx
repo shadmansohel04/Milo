@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
+  ArrowLeftRight,
+  Check,
   FastForward,
   RotateCcw,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react'
 import { Navbar } from './components/Navbar'
 import { MiloWordmark } from './components/MiloLogo'
@@ -17,10 +17,10 @@ const WEEKS = [1, 4, 8, 12] as const
 const BEAT_IDS = ['hero', 'unified', 'freeze', 'heal', 'waitlist'] as const
 
 const WEEK_DIGESTS: Record<number, string> = {
-  1: '4 accounts unified · Baseline rhythm mapped',
-  4: '$1,450 Rent guardrail locked 4 days ahead',
-  8: '$125/mo Transportation surplus learned',
-  12: 'Pacing +14% sharper · $549 saved from freezes',
+  1: '4 accounts synced · $1,450 rent due in 4d',
+  4: 'Rent guardrail locked · $390 safe to spend',
+  8: '$125/mo transit surplus identified',
+  12: 'Dining pace -14% vs last month · $549 kept',
 }
 
 function formatFreezeTime(progress: number): string {
@@ -37,22 +37,22 @@ export function App() {
   const waitlistInputRef = useRef<HTMLInputElement>(null)
   const [activeBeat, setActiveBeat] = useState(0)
 
-  // Beat 2: Unified Intelligence
+  // Beat 2: Unified accounts
   const [week, setWeek] = useState<number>(4)
 
-  // Beat 3: 48h Freeze Timer (Sony WH-1000XM5 · $240)
+  // Beat 3: 48-hour freeze timer (Sony WH-1000XM5, $240)
   const [freezeProgress, setFreezeProgress] = useState(0)
   const [isFreezing, setIsFreezing] = useState(false)
   const [purged, setPurged] = useState(false)
   const freezeRafRef = useRef<number | null>(null)
 
-  // Beat 4: Self-Healing Budgets (Dining Out $320 cap vs Transportation $150 surplus)
+  // Beat 4: Self-healing budgets (Dining Out $320 cap vs Transportation $150 surplus)
   const [diningSpent, setDiningSpent] = useState(285)
   const [budgetState, setBudgetState] = useState<BudgetState>('balanced')
   const healTimerRef = useRef<number | null>(null)
   const settleTimerRef = useRef<number | null>(null)
 
-  // Sequential non-overlapping chapter transitions: old chapter exits completely before new enters
+  // Sequential non-overlapping chapter transitions
   useEffect(() => {
     let rafId = 0
 
@@ -69,12 +69,10 @@ export function App() {
         const topRatio = el.getBoundingClientRect().top / vh
 
         if (topRatio < 0.62) {
-          // 0.62 -> 0.48: fade out previous chapters to 0
           const outFactor = smoothstep(0.48, 0.62, topRatio)
           for (let prev = 0; prev < i; prev++) {
             weights[prev] *= outFactor
           }
-          // 0.48 -> 0.34: fade in new chapter from 0 -> 1 only AFTER previous is gone
           const inFactor = 1 - smoothstep(0.34, 0.48, topRatio)
           weights[i] = inFactor
 
@@ -115,7 +113,7 @@ export function App() {
 
     window.scrollTo({ top: targetTop, behavior: 'smooth' })
     if (focusWaitlist) {
-      window.setTimeout(() => waitlistInputRef.current?.focus(), 650)
+      window.setTimeout(() => waitlistInputRef.current?.focus(), 600)
     }
   }, [])
 
@@ -124,7 +122,7 @@ export function App() {
     setIsFreezing(true)
     const startVal = freezeProgress
     const startTime = performance.now()
-    const duration = 1050
+    const duration = 950
 
     const step = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration)
@@ -155,8 +153,8 @@ export function App() {
       setBudgetState('healing')
       settleTimerRef.current = window.setTimeout(() => {
         setBudgetState('healed')
-      }, 950)
-    }, 540)
+      }, 900)
+    }, 520)
   }, [])
 
   const triggerSimulateOverspend = useCallback(() => {
@@ -228,33 +226,38 @@ export function App() {
         >
           <div className="chapter-sticky">
             <div className="beat-inner beat-inner--left">
-              <div className={`beat-copy hero-stagger ${activeBeat !== 0 ? 'beat-copy--hidden' : ''}`}>
-                <div className="eyebrow-badge">
-                  <img src="/milo-logo.png" alt="" width={16} height={16} style={{ display: 'block' }} />
-                  Personal Finance Advisor
+              <div
+                className={`beat-copy hero-stagger ${
+                  activeBeat !== 0 ? 'beat-copy--hidden' : ''
+                }`}
+              >
+                <div className="section-meta">
+                  <span className="signature-dot" />
+                  Personal finance advisor
                 </div>
-                <h1 className="headline">
-                  Learns. Freezes. <br />
-                  Heals.
+                <h1 className="headline-hero">
+                  Stop finding out after you overspend
                 </h1>
                 <p className="subcopy">
-                  Every account on one page. Zero overspend spiral.
+                  Every account, upcoming bill, and budget on one page. Freezes impulse
+                  buys and heals overages automatically.
                 </p>
 
-                <div style={{ display: 'flex', gap: 10, marginTop: 26, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 12, marginTop: 24, flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    className="pill-btn pill-btn--emerald"
+                    className="btn btn--primary"
                     onClick={() => scrollToBeat('waitlist', true)}
                   >
-                    Join Waitlist
+                    Join waitlist
                   </button>
                   <button
                     type="button"
-                    className="pill-btn pill-btn--soft"
+                    className="btn btn--secondary"
                     onClick={() => scrollToBeat('unified')}
                   >
-                    See How It Works <ArrowDown size={15} />
+                    How it works
+                    <ArrowDown size={16} strokeWidth={1.5} color="var(--text-secondary)" />
                   </button>
                 </div>
               </div>
@@ -274,20 +277,22 @@ export function App() {
             <div className="beat-inner beat-inner--right">
               <div />
               <div className={`beat-copy ${activeBeat !== 1 ? 'beat-copy--hidden' : ''}`}>
-                <div className="eyebrow-badge">All Your Accounts · One Page</div>
-                <h2 className="headline headline--section">
-                  Every account <br />
-                  on one page.
-                </h2>
-                <p className="subcopy">Adapts quietly over time. Smarter advice every week.</p>
+                <div className="section-meta">
+                  <span className="signature-dot" />
+                  01 / Unified accounts
+                </div>
+                <h2 className="headline-section">Every account on one page</h2>
+                <p className="subcopy">
+                  Milo maps balances, bills, and weekly habits into one calm view
+                </p>
 
-                <div className="control-card">
-                  <div className="tick-group">
+                <div className="control-panel">
+                  <div className="segment-track">
                     {WEEKS.map((w) => (
                       <button
                         key={w}
                         type="button"
-                        className={`tick-btn ${week === w ? 'tick-btn--active' : ''}`}
+                        className={`segment-btn ${week === w ? 'segment-btn--active' : ''}`}
                         onClick={() => setWeek(w)}
                       >
                         Week {w}
@@ -296,21 +301,20 @@ export function App() {
                   </div>
 
                   <div
-                    className="inner-dark-box"
+                    className="inner-well"
                     style={{
                       marginTop: 12,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 10,
+                      gap: 12,
                     }}
                   >
-                    <img src="/milo-logo.png" alt="" width={20} height={20} style={{ display: 'block' }} />
+                    <span className="signature-dot" />
                     <span
+                      className="mono-num"
                       style={{
-                        fontSize: '0.84rem',
-                        fontWeight: 600,
-                        color: '#e4e8ec',
-                        letterSpacing: '-0.01em',
+                        fontSize: '0.8125rem',
+                        color: 'var(--text-primary)',
                       }}
                     >
                       {WEEK_DIGESTS[week]}
@@ -333,74 +337,88 @@ export function App() {
           <div className="chapter-sticky">
             <div className="beat-inner beat-inner--left">
               <div className={`beat-copy ${activeBeat !== 2 ? 'beat-copy--hidden' : ''}`}>
-                <div className="eyebrow-badge">48-Hour Freeze Timer</div>
-                <h2 className="headline headline--section">
-                  Most urges fade <br />
-                  in a few days.
-                </h2>
-                <div className="quote-pill">
+                <div className="section-meta">
+                  <span className="signature-dot" />
+                  02 / Freeze timer
+                </div>
+                <h2 className="headline-section">Outwait impulse purchases</h2>
+                <div className="prompt-quote">
                   “Can I buy these $240 headphones right now?”
                 </div>
 
-                <div className="control-card">
-                  <div className="guardrail-strip">
-                    <div className="guardrail-chip">
-                      <span className="guardrail-chip-label">Checking</span>
-                      <span className="guardrail-chip-val">$1,840</span>
-                      <span className="guardrail-chip-tag" style={{ color: '#4edea3' }}>
-                        Looks fine
+                <div className="control-panel">
+                  <div className="guardrail-grid">
+                    <div className="guardrail-cell">
+                      <span className="guardrail-label">Checking</span>
+                      <span className="guardrail-val">$1,840</span>
+                      <span className="guardrail-status" style={{ color: 'var(--accent)' }}>
+                        Available
                       </span>
                     </div>
-                    <div className="guardrail-chip">
-                      <span className="guardrail-chip-label">Rent · 4d</span>
-                      <span className="guardrail-chip-val">−$1,450</span>
-                      <span className="guardrail-chip-tag" style={{ color: '#fbbf24' }}>
+                    <div className="guardrail-cell">
+                      <span className="guardrail-label">Rent in 4d</span>
+                      <span className="guardrail-val">-$1,450</span>
+                      <span className="guardrail-status" style={{ color: 'var(--warning)' }}>
                         Protected
                       </span>
                     </div>
-                    <div className="guardrail-chip">
-                      <span className="guardrail-chip-label">Shopping</span>
-                      <span className="guardrail-chip-val">$60 left</span>
-                      <span className="guardrail-chip-tag" style={{ color: '#ff897d' }}>
-                        48h Freeze
+                    <div className="guardrail-cell">
+                      <span className="guardrail-label">Shopping</span>
+                      <span className="guardrail-val">$60</span>
+                      <span className="guardrail-status" style={{ color: 'var(--danger)' }}>
+                        48h freeze
                       </span>
                     </div>
                   </div>
 
                   <div
-                    className="inner-dark-box"
+                    className="inner-well"
                     style={{
-                      textAlign: 'center',
-                      marginBottom: 14,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 16,
+                      marginBottom: 16,
                     }}
                   >
-                    <div
-                      style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 700,
-                        letterSpacing: '0.07em',
-                        textTransform: 'uppercase',
-                        color: purged || freezeReady ? '#4edea3' : '#7f8d84',
-                      }}
-                    >
-                      {purged
-                        ? 'PURGED · SONY WH-1000XM5 CLEARED'
-                        : freezeReady
-                          ? 'AMAZON CART PRIMED & READY'
-                          : 'FREEZE TIMER · DRAG 3D RING OR FAST-FORWARD'}
+                    <div>
+                      <div
+                        style={{
+                          fontSize: '0.75rem',
+                          lineHeight: '16px',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        {purged
+                          ? 'Sony WH-1000XM5 cleared'
+                          : freezeReady
+                            ? 'Cart ready after 48h'
+                            : 'Drag 3D dial or fast-forward'}
+                      </div>
+                      <div
+                        className="mono-num"
+                        style={{
+                          fontSize: '1.75rem',
+                          fontWeight: 500,
+                          lineHeight: 1.15,
+                          color:
+                            purged || freezeReady
+                              ? 'var(--accent)'
+                              : 'var(--text-primary)',
+                          marginTop: 4,
+                        }}
+                      >
+                        {purged ? '$240 kept' : formatFreezeTime(freezeProgress)}
+                      </div>
                     </div>
-                    <div
-                      style={{
-                        fontSize: '2.1rem',
-                        fontWeight: 800,
-                        fontVariantNumeric: 'tabular-nums',
-                        letterSpacing: '-0.03em',
-                        color: purged || freezeReady ? '#4edea3' : '#e4e8ec',
-                        marginTop: 2,
-                      }}
+
+                    <span
+                      className={`status-tag ${
+                        purged || freezeReady ? '' : 'status-tag--neutral'
+                      }`}
                     >
-                      {purged ? 'Poof. Urge gone.' : formatFreezeTime(freezeProgress)}
-                    </div>
+                      {purged ? 'Purged' : freezeReady ? 'Ready' : 'Frozen'}
+                    </span>
                   </div>
 
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -408,16 +426,16 @@ export function App() {
                       <>
                         <button
                           type="button"
-                          className="pill-btn pill-btn--emerald"
+                          className="btn btn--primary btn--sm"
                           onClick={handleFastForwardFreeze}
                           disabled={isFreezing}
                         >
-                          <FastForward size={15} />
-                          {isFreezing ? 'Completing...' : 'Simulate Timer End'}
+                          <FastForward size={16} strokeWidth={1.5} />
+                          {isFreezing ? 'Completing...' : 'Fast-forward 48h'}
                         </button>
                         <button
                           type="button"
-                          className="pill-btn pill-btn--soft"
+                          className="btn btn--secondary btn--sm"
                           onClick={() => setPurged(true)}
                         >
                           Purge now
@@ -428,20 +446,21 @@ export function App() {
                     {!purged && freezeReady && (
                       <button
                         type="button"
-                        className="pill-btn"
+                        className="btn btn--accent btn--sm"
                         onClick={() => setPurged(true)}
                       >
-                        Purge Item · Keep $240
+                        Purge item
                       </button>
                     )}
 
                     {(purged || freezeProgress > 0) && (
                       <button
                         type="button"
-                        className="pill-btn pill-btn--soft"
+                        className="btn btn--secondary btn--sm"
                         onClick={handleResetFreeze}
                       >
-                        <RotateCcw size={14} /> Reset
+                        <RotateCcw size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+                        Reset
                       </button>
                     )}
                   </div>
@@ -463,18 +482,18 @@ export function App() {
             <div className="beat-inner beat-inner--right">
               <div />
               <div className={`beat-copy ${activeBeat !== 3 ? 'beat-copy--hidden' : ''}`}>
-                <div className="eyebrow-badge">Self-Healing Budgets</div>
-                <h2 className="headline headline--section">
-                  Overspent? Budgets <br />
-                  heal themselves.
-                </h2>
+                <div className="section-meta">
+                  <span className="signature-dot" />
+                  03 / Self-healing budgets
+                </div>
+                <h2 className="headline-section">Budgets rebalance when you run over</h2>
                 <p className="subcopy">
-                  Unused room reroutes automatically without touching Rent.
+                  Unused room shifts from flexible categories while rent stays locked
                 </p>
 
                 <div
-                  className={`control-card ${
-                    budgetState === 'healed' ? 'control-card--healed' : ''
+                  className={`control-panel ${
+                    budgetState === 'healed' ? 'control-panel--healed' : ''
                   }`}
                 >
                   <div
@@ -482,51 +501,61 @@ export function App() {
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
-                      marginBottom: 12,
+                      marginBottom: 16,
                     }}
                   >
                     <div>
                       <div
                         style={{
                           fontSize: '0.75rem',
-                          fontWeight: 600,
-                          color: '#7f8d84',
+                          lineHeight: '16px',
+                          color: 'var(--text-muted)',
                         }}
                       >
-                        Dining Out Budget
+                        Dining out
                       </div>
                       <div
+                        className="mono-num"
                         style={{
-                          fontSize: '1.15rem',
-                          fontWeight: 800,
-                          fontVariantNumeric: 'tabular-nums',
-                          color: budgetState === 'overspent' ? '#ff897d' : '#e4e8ec',
+                          fontSize: '1.25rem',
+                          fontWeight: 500,
+                          lineHeight: 1.2,
+                          marginTop: 4,
+                          color:
+                            budgetState === 'overspent'
+                              ? 'var(--danger)'
+                              : 'var(--text-primary)',
                         }}
                       >
                         ${Math.round(diningSpent)}{' '}
-                        <span style={{ fontWeight: 600, color: '#7f8d84', fontSize: '0.92rem' }}>
-                          / ${budgetState === 'healing' || budgetState === 'healed' ? Math.max(415, Math.round(diningSpent)) : 320}
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.9375rem' }}>
+                          / $
+                          {budgetState === 'healing' || budgetState === 'healed'
+                            ? Math.max(415, Math.round(diningSpent))
+                            : 320}
                         </span>
                       </div>
                     </div>
 
                     <span
-                      className={`status-pill ${
+                      className={`status-tag ${
                         budgetState === 'overspent'
-                          ? 'status-pill--coral'
+                          ? 'status-tag--danger'
                           : budgetState === 'balanced'
-                            ? 'status-pill--neutral'
+                            ? 'status-tag--neutral'
                             : ''
                       }`}
                     >
-                      {budgetState === 'healed' && <ShieldCheck size={13} />}
-                      {budgetState === 'healing' && <Sparkles size={13} />}
+                      {budgetState === 'healed' && <Check size={14} strokeWidth={1.5} />}
+                      {budgetState === 'healing' && (
+                        <ArrowLeftRight size={14} strokeWidth={1.5} />
+                      )}
                       {budgetState === 'overspent'
-                        ? `+$${Math.round(diningSpent - 320)} Over limit`
+                        ? `+$${Math.round(diningSpent - 320)} over`
                         : budgetState === 'healing'
-                          ? 'Rerouting surplus...'
+                          ? 'Rerouting'
                           : budgetState === 'healed'
-                            ? 'Healed ✓'
+                            ? 'Healed'
                             : 'On track'}
                     </span>
                   </div>
@@ -539,59 +568,61 @@ export function App() {
                     value={diningSpent}
                     onChange={(e) => handleDiningSlider(parseFloat(e.target.value))}
                     className="studio-slider"
-                    aria-label="Dining Out spend"
+                    aria-label="Dining out spend"
                   />
 
                   {(budgetState === 'healing' || budgetState === 'healed') && (
                     <div
-                      className="inner-dark-box"
+                      className="inner-well"
                       style={{
                         marginTop: 12,
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        borderColor: 'rgba(78, 222, 163, 0.25)',
+                        borderColor: 'var(--accent-border)',
                       }}
                     >
-                      <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#e4e8ec' }}>
-                        Transportation surplus → Dining Out
+                      <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
+                        Transportation surplus to Dining out
                       </span>
                       <span
+                        className="mono-num"
                         style={{
-                          fontSize: '0.82rem',
-                          fontWeight: 700,
-                          color: '#4edea3',
-                          fontVariantNumeric: 'tabular-nums',
+                          fontSize: '0.8125rem',
+                          fontWeight: 500,
+                          color: 'var(--accent)',
                         }}
                       >
-                        +${Math.max(95, Math.round(diningSpent - 320))} covered
+                        +${Math.max(95, Math.round(diningSpent - 320))}
                       </span>
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className={`pill-btn ${
-                        budgetState === 'overspent' ? 'pill-btn--coral' : 'pill-btn--emerald'
+                      className={`btn btn--sm ${
+                        budgetState === 'overspent' ? 'btn--danger' : 'btn--primary'
                       }`}
                       onClick={triggerSimulateOverspend}
                     >
-                      Simulate +$95 Overspend
+                      Simulate +$95 overspend
                     </button>
 
                     {budgetState !== 'balanced' && (
                       <button
                         type="button"
-                        className="pill-btn pill-btn--soft"
+                        className="btn btn--secondary btn--sm"
                         onClick={() => {
                           if (healTimerRef.current) window.clearTimeout(healTimerRef.current)
-                          if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current)
+                          if (settleTimerRef.current)
+                            window.clearTimeout(settleTimerRef.current)
                           setDiningSpent(285)
                           setBudgetState('balanced')
                         }}
                       >
-                        <RotateCcw size={14} /> Reset
+                        <RotateCcw size={16} strokeWidth={1.5} color="var(--text-secondary)" />
+                        Reset
                       </button>
                     )}
                   </div>
@@ -612,28 +643,27 @@ export function App() {
           <div className="chapter-sticky">
             <div className="beat-inner beat-inner--left">
               <div className={`beat-copy ${activeBeat !== 4 ? 'beat-copy--hidden' : ''}`}>
-                <div style={{ marginBottom: 18 }}>
-                  <MiloWordmark iconSize={38} fontSize="2.35rem" />
+                <div style={{ marginBottom: 20 }}>
+                  <MiloWordmark iconSize={32} fontSize="1.75rem" />
                 </div>
 
-                <h2 className="headline headline--section">
-                  Learns. Freezes. <br />
-                  Heals automatically.
+                <h2 className="headline-section">
+                  Learns, freezes, and heals automatically
                 </h2>
-                <p className="subcopy">Join the waitlist today.</p>
+                <p className="subcopy">Request early access to Milo</p>
 
-                <div className="pillars-grid">
-                  <div className="pillar-tile">
-                    <div className="pillar-tile-title">Freeze Timer</div>
-                    <div className="pillar-tile-desc">Outwait impulse urges</div>
+                <div className="feature-ledger">
+                  <div className="feature-ledger-row">
+                    <span className="feature-ledger-name">Unified accounts</span>
+                    <span className="feature-ledger-desc">Every balance and bill on one page</span>
                   </div>
-                  <div className="pillar-tile">
-                    <div className="pillar-tile-title">Self-Healing</div>
-                    <div className="pillar-tile-desc">Auto-reroute surplus</div>
+                  <div className="feature-ledger-row">
+                    <span className="feature-ledger-name">48-hour freeze</span>
+                    <span className="feature-ledger-desc">Pause impulse buys against rent</span>
                   </div>
-                  <div className="pillar-tile">
-                    <div className="pillar-tile-title">Advisor</div>
-                    <div className="pillar-tile-desc">Learns as you live</div>
+                  <div className="feature-ledger-row">
+                    <span className="feature-ledger-name">Self-healing</span>
+                    <span className="feature-ledger-desc">Reroute unused surplus automatically</span>
                   </div>
                 </div>
 
